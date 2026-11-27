@@ -1,4 +1,4 @@
-/* Main SPA controller: Rulebook Viewer, Encyclopedia, Browser Workshop, Udonarium Exporter. */
+/* Main SPA controller: Apple-HIG Rulebook, Cross-Referenced Encyclopedia, MS Hangar Workshop & Udonarium Exporter. */
 (function () {
   'use strict';
 
@@ -20,6 +20,7 @@
     udImageBytes: null,
     udImageId: null,
     udImageExt: null,
+    sheetStack: [],
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -35,6 +36,10 @@
 
   function deepCopy(obj) {
     return JSON.parse(JSON.stringify(obj));
+  }
+
+  function formatSigned(n) {
+    return n >= 0 ? '+' + n : String(n);
   }
 
   async function init() {
@@ -54,6 +59,7 @@
       '）・切り札' + m.spirits_count + '種（更新: ' + m.generated_at + '）';
 
     setupNavigation();
+    setupDetailSheet();
     setupRulebook();
     setupEncyclopedia();
     setupWorkshop();
@@ -63,7 +69,7 @@
   /* ==================== NAVIGATION ==================== */
   function switchTab(tabName) {
     state.activeTab = tabName;
-    $$('.nav-tab').forEach((btn) => {
+    $$('.seg-tab').forEach((btn) => {
       const on = btn.dataset.tab === tabName;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -73,16 +79,212 @@
   }
 
   function setupNavigation() {
-    $$('.nav-tab').forEach((btn) => {
+    $$('.seg-tab').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
+  }
+
+  /* ==================== APPLE HIG DETAIL SHEET (CROSS-REFERENCE) ==================== */
+  function setupDetailSheet() {
+    const backdrop = $('#detail-sheet-backdrop');
+    $('#sheet-close').addEventListener('click', closeSheet);
+    $('#sheet-back').addEventListener('click', () => {
+      if (state.sheetStack.length > 1) {
+        state.sheetStack.pop();
+        renderSheetTop();
+      }
+    });
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeSheet();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !backdrop.classList.contains('hidden')) closeSheet();
+    });
+    $('#sheet-body').addEventListener('click', (e) => {
+      const eqBtn = e.target.closest('[data-inspect-equip]');
+      if (eqBtn) { openEquipSheet(eqBtn.dataset.inspectEquip); return; }
+      const kitBtn = e.target.closest('[data-inspect-kit]');
+      if (kitBtn) { openKitSheet(kitBtn.dataset.inspectKit); return; }
+      const openWs = e.target.closest('[data-sheet-open-kit]');
+      if (openWs) {
+        const kid = openWs.dataset.sheetOpenKit;
+        closeSheet();
+        openKitInWorkshop(kid);
+      }
+    });
+  }
+
+  function closeSheet() {
+    state.sheetStack = [];
+    $('#detail-sheet-backdrop').classList.add('hidden');
+  }
+
+  function pushSheet(entry) {
+    state.sheetStack.push(entry);
+    $('#detail-sheet-backdrop').classList.remove('hidden');
+    renderSheetTop();
+  }
+
+  function openKitSheet(kitId) {
+    if (!state.data.kits[kitId]) return;
+    pushSheet({ kind: 'kit', id: kitId });
+  }
+
+  function openEquipSheet(equipId) {
+    if (!state.data.equipment[equipId]) return;
+    pushSheet({ kind: 'equip', id: equipId });
+  }
+
+  function equipBadgesHtml(e) {
+    const kindJa = { shooting: '射撃', melee: '格闘', shield: '盾', feature: '機能' };
+    const badges = ['<span class="badge">' + (kindJa[e.kind] || e.kind) + '</span>'];
+    if (e.attribute) {
+      badges.push('<span class="badge ' + (e.attribute === 'beam' ? 'badge-blue' : 'badge-amber') + '">' +
+        (e.attribute === 'beam' ? 'ビーム' : '実弾') + '</span>');
+    }
+    badges.push('<span class="badge badge-mono">容量' + e.capacity + '</span>');
+    if (e.hands != null) badges.push('<span class="badge badge-mono">手' + e.hands + (e.hands >= 2 ? ' (盾半減)' : '') + '</span>');
+    if (e.dice) {
+      badges.push('<span class="badge badge-red badge-mono">🎲 ' + esc(e.dice.formula) + '（期待' + e.damage + '）</span>');
+      badges.push('<span class="badge">' + esc(e.dice.category) + '</span>');
+    }
+    const tags = e.tags || [];
+    if (tags.includes('spread')) badges.push('<span class="badge badge-red">散弾：相手装甲2倍</span>');
+    if (tags.includes('remote') || tags.includes('psycommu') || tags.includes('gn_bit')) badges.push('<span class="badge badge-blue">遠隔：要《空間認識》</span>');
+    if (tags.includes('rapid')) badges.push('<span class="badge badge-green">連射可</span>');
+    if (tags.includes('one_shot')) badges.push('<span class="badge badge-red">1試合1回</span>');
+    if (tags.includes('snare')) badges.push('<span class="badge badge-amber">拘束：移動AP+2</span>');
+    if (e.ability_slot) {
+      const sl = state.data.constants.ability_slots[e.ability_slot];
+      if (sl) badges.push('<span class="badge badge-indigo">' + esc(sl.name) + '（上限1）</span>');
+    }
+    return badges.join('');
+  }
+
+  function renderSheetTop() {
+    const top = state.sheetStack[state.sheetStack.length - 1];
+    if (!top) return;
+    $('#sheet-back').classList.toggle('hidden', state.sheetStack.length <= 1);
+    const eqMap = state.data.equipment;
+    const slots = state.data.constants.slots;
+    const slotNames = state.data.constants.slot_names;
+
+    if (top.kind === 'kit') {
+      const k = state.data.kits[top.id];
+      const t = k.totals;
+      $('#sheet-title').textContent = k.name;
+      $('#sheet-subtitle').textContent = k.work + ' ／ ' + (k.price / 100) + 'C（' + k.price.toLocaleString() + '円）';
+
+      // Collect all referenced equipment (bundled items + fixed part functions) with full specs!
+      const refEntries = [];
+      const itemCounts = {};
+      for (const it of k.items) itemCounts[it] = (itemCounts[it] || 0) + 1;
+      for (const [it, cnt] of Object.entries(itemCounts)) {
+        if (eqMap[it]) refEntries.push({ id: it, eq: eqMap[it], where: cnt > 1 ? '付属 ×' + cnt : '付属' });
+      }
+      for (const sl of slots) {
+        for (const fn of k.parts[sl].functions) {
+          if (eqMap[fn]) refEntries.push({ id: fn, eq: eqMap[fn], where: slotNames[sl] + '固定' });
+        }
+      }
+
+      const partRows = slots.map((sl) => {
+        const p = k.parts[sl];
+        const fnChips = p.functions.map((f) => {
+          const eq = eqMap[f];
+          return '<button type="button" class="ref-chip" data-inspect-equip="' + esc(f) + '">' + esc(eq ? eq.name : f) + '</button>';
+        }).join(' ') || '—';
+        return '<tr><td><strong>' + esc(slotNames[sl]) + '</strong></td>' +
+          '<td class="badge-mono">' + p.hp + '</td>' +
+          '<td class="badge-mono">' + p.capacity + '</td>' +
+          '<td class="badge-mono">' + (sl === 'body' ? '物' + p.physical + ' / ビ' + p.beam : sl === 'backpack' ? 'AP ' + p.ap : '—') + '</td>' +
+          '<td>' + fnChips + '</td></tr>';
+      }).join('');
+
+      const equipRows = refEntries.map(({ id, eq, where }) => {
+        let spec = '';
+        if (eq.kind === 'shooting' || eq.kind === 'melee') {
+          const diceTxt = eq.dice ? '<strong>' + esc(eq.dice.formula) + '</strong> (期待' + eq.damage + ')' : eq.damage;
+          const attrTxt = eq.attribute === 'beam' ? 'ビーム' : '実弾';
+          const spTag = (eq.tags || []).includes('spread') ? ' <span class="badge badge-red">散弾2倍</span>' : '';
+          spec = diceTxt + ' / 命中' + formatSigned(eq.accuracy || 0) + ' / 射程' + eq.minimum + '-' + eq.maximum + ' / ' + eq.ap + 'AP / ' + attrTxt + spTag;
+        } else if (eq.kind === 'shield') {
+          spec = '盾軽減 <strong>' + eq.power + '</strong> / 盾耐久 <strong>' + eq.durability + '</strong> / 手' + eq.hands;
+        } else {
+          spec = esc(eq.effect || '特殊機能');
+        }
+        return '<tr class="clickable-row" data-inspect-equip="' + esc(id) + '">' +
+          '<td><span class="badge">' + esc(where) + '</span></td>' +
+          '<td><strong>' + esc(eq.name) + '</strong></td>' +
+          '<td class="badge-mono">容' + eq.capacity + '</td>' +
+          '<td>' + spec + '</td></tr>';
+      }).join('');
+
+      $('#sheet-body').innerHTML =
+        '<div class="sheet-section">' +
+          '<div class="form-row" style="justify-content:space-between;">' +
+            '<div class="stat-pills" style="margin:0;">' +
+              '<span class="badge badge-mono">合計HP ' + t.hp + '</span>' +
+              '<span class="badge badge-mono">基本AP ' + t.ap + '</span>' +
+              '<span class="badge badge-mono">装甲 物' + t.physical + ' / ビ' + t.beam + '</span>' +
+              '<span class="badge badge-mono">合計容量 ' + t.capacity + '</span>' +
+            '</div>' +
+            '<button class="btn btn-primary btn-sm" type="button" data-sheet-open-kit="' + esc(k.id) + '">🔧 このキットで製作机を開く</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="sheet-section">' +
+          '<h3>搭載武装・固定機能スペック（行クリックで詳細＆収録キット逆引き）</h3>' +
+          (refEntries.length
+            ? '<table class="sheet-table"><thead><tr><th>区分</th><th>名称</th><th>容量</th><th>性能・ダメージダイス・効果</th></tr></thead><tbody>' + equipRows + '</tbody></table>'
+            : '<p class="muted">付属武装・固定機能なし</p>') +
+        '</div>' +
+        '<div class="sheet-section">' +
+          '<h3>6部位パーツ内訳</h3>' +
+          '<table class="sheet-table"><thead><tr><th>部位</th><th>HP</th><th>容量</th><th>固有値</th><th>固定機能</th></tr></thead><tbody>' + partRows + '</tbody></table>' +
+        '</div>';
+    } else if (top.kind === 'equip') {
+      const eq = eqMap[top.id];
+      const sources = (state.data.equipment_sources || {})[top.id] || [];
+      $('#sheet-title').textContent = eq.name;
+      $('#sheet-subtitle').textContent = '装備ID: ' + top.id;
+
+      let specGrid = '';
+      if (eq.kind === 'shooting' || eq.kind === 'melee') {
+        specGrid = '<table class="sheet-table"><thead><tr><th>ダメージダイス</th><th>期待値</th><th>分類</th><th>命中補正</th><th>射程</th><th>消費AP</th><th>容量</th><th>手数</th></tr></thead>' +
+          '<tbody><tr>' +
+            '<td class="badge-mono"><strong>' + esc(eq.dice ? eq.dice.formula : eq.damage) + '</strong></td>' +
+            '<td class="badge-mono">' + eq.damage + '</td>' +
+            '<td>' + esc(eq.dice ? eq.dice.category : '—') + '</td>' +
+            '<td class="badge-mono">' + formatSigned(eq.accuracy || 0) + '</td>' +
+            '<td class="badge-mono">' + eq.minimum + '〜' + eq.maximum + '</td>' +
+            '<td class="badge-mono">' + eq.ap + 'AP</td>' +
+            '<td class="badge-mono">' + eq.capacity + '</td>' +
+            '<td class="badge-mono">' + eq.hands + (eq.hands >= 2 ? ' (盾半減)' : '') + '</td>' +
+          '</tr></tbody></table>';
+      } else if (eq.kind === 'shield') {
+        specGrid = '<table class="sheet-table"><thead><tr><th>盾軽減</th><th>盾耐久</th><th>容量</th><th>手数</th></tr></thead>' +
+          '<tbody><tr><td class="badge-mono"><strong>' + eq.power + '</strong></td><td class="badge-mono"><strong>' + eq.durability + '</strong></td><td class="badge-mono">' + eq.capacity + '</td><td class="badge-mono">' + eq.hands + '</td></tr></tbody></table>';
+      }
+
+      const sourceChips = sources.map((s) =>
+        '<button type="button" class="ref-chip" data-inspect-kit="' + esc(s.kit_id) + '">' +
+          esc(s.kit_name) + ' <span class="chip-tag">(' + esc(s.where) + ')</span></button>'
+      ).join('') || '<span class="muted">キット直接収録なし（スキル・パック専用等）</span>';
+
+      $('#sheet-body').innerHTML =
+        '<div class="sheet-section"><div class="stat-pills">' + equipBadgesHtml(eq) + '</div></div>' +
+        (specGrid ? '<div class="sheet-section"><h3>数値スペック</h3>' + specGrid + '</div>' : '') +
+        (eq.effect ? '<div class="sheet-section"><h3>効果・ルール</h3><p>' + esc(eq.effect) + '</p></div>' : '') +
+        ((eq.tags || []).includes('spread') ? '<div class="sheet-section"><p class="status-banner err" style="margin:0;">散弾・拡散特性：威力が高い代わりに、防御側の対応装甲（PS装甲・ビーム防御補正を含む）を2倍で適用します（盾は1倍、出目12クリティカルは装甲無視）。</p></div>' : '') +
+        '<div class="sheet-section"><h3>この装備が付属・内蔵されているキット（' + sources.length + '件・クリックでキット詳細）</h3><div class="ref-chips">' + sourceChips + '</div></div>';
+    }
   }
 
   /* ==================== TAB 1: RULEBOOK ==================== */
   function setupRulebook() {
     const tabsEl = $('#doc-tabs');
     tabsEl.innerHTML = state.data.docs
-      .map((d) => '<button class="pill' + (d.id === state.activeDoc ? ' active' : '') + '" data-doc="' + d.id + '">' + esc(d.title) + '</button>')
+      .map((d) => '<button class="sub-pill' + (d.id === state.activeDoc ? ' active' : '') + '" data-doc="' + d.id + '">' + esc(d.title) + '</button>')
       .join('');
     tabsEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-doc]');
@@ -94,13 +296,12 @@
       const link = e.target.closest('a[data-nav]');
       if (!link) return;
       e.preventDefault();
-      const [kind, target] = link.dataset.nav.split(':');
-      if (kind === 'doc') {
+      const parts = link.dataset.nav.split(':');
+      if (parts[0] === 'doc') {
         switchTab('rules');
-        renderDoc(target);
+        renderDoc(parts[1]);
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else if (kind === 'tab') {
-        const parts = link.dataset.nav.split(':');
+      } else if (parts[0] === 'tab') {
         if (parts[1] === 'encyclopedia') {
           switchTab('encyclopedia');
           if (parts[2]) selectEncTab(parts[2]);
@@ -115,20 +316,18 @@
   function renderDoc(docId) {
     state.activeDoc = docId;
     const doc = state.data.docs.find((d) => d.id === docId) || state.data.docs[0];
-    $$('#doc-tabs .pill').forEach((p) => p.classList.toggle('active', p.dataset.doc === doc.id));
+    $$('#doc-tabs .sub-pill').forEach((p) => p.classList.toggle('active', p.dataset.doc === doc.id));
 
-    const tocEl = $('#doc-toc');
-    tocEl.innerHTML = doc.toc
+    $('#doc-toc').innerHTML = doc.toc
       .map((item) => '<li class="level-' + item.level + '"><a href="#' + esc(item.id) + '">' + esc(item.text) + '</a></li>')
       .join('');
 
     const contentEl = $('#doc-content');
     const q = ($('#doc-search').value || '').trim();
+    contentEl.innerHTML = doc.html;
     if (!q) {
-      contentEl.innerHTML = doc.html;
       $('#doc-search-count').textContent = '';
     } else {
-      contentEl.innerHTML = doc.html;
       const count = highlightTextNodes(contentEl, q);
       $('#doc-search-count').textContent = count + '件ヒット';
     }
@@ -140,7 +339,8 @@
     const targets = [];
     let node;
     while ((node = walker.nextNode())) {
-      if (node.parentNode && ['SCRIPT', 'STYLE', 'MARK'].includes(node.parentNode.tagName)) continue;
+      if (node.parentNode && ['SCRIPT', 'STYLE', 'MARK', 'SVG', 'TEXT', 'TSPAN'].includes(node.parentNode.tagName.toUpperCase())) continue;
+      if (node.parentNode && node.parentNode.closest('svg')) continue;
       if (node.nodeValue.toLowerCase().includes(lowerQ)) targets.push(node);
     }
     let hits = 0;
@@ -163,10 +363,10 @@
     return hits;
   }
 
-  /* ==================== TAB 2: ENCYCLOPEDIA ==================== */
+  /* ==================== TAB 2: CROSS-REFERENCED ENCYCLOPEDIA ==================== */
   function selectEncTab(enc) {
     state.activeEnc = enc;
-    $$('#enc-tabs .pill').forEach((p) => p.classList.toggle('active', p.dataset.enc === enc));
+    $$('#enc-tabs .sub-pill').forEach((p) => p.classList.toggle('active', p.dataset.enc === enc));
     renderEncFilters();
     renderEncResults();
   }
@@ -182,9 +382,12 @@
       renderEncResults();
     });
     $('#enc-results').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-open-kit]');
-      if (!btn) return;
-      openKitInWorkshop(btn.dataset.openKit);
+      const openWs = e.target.closest('[data-open-kit]');
+      if (openWs) { e.stopPropagation(); openKitInWorkshop(openWs.dataset.openKit); return; }
+      const eqBtn = e.target.closest('[data-inspect-equip]');
+      if (eqBtn) { e.stopPropagation(); openEquipSheet(eqBtn.dataset.inspectEquip); return; }
+      const kitBtn = e.target.closest('[data-inspect-kit]');
+      if (kitBtn) { e.stopPropagation(); openKitSheet(kitBtn.dataset.inspectKit); return; }
     });
     renderEncFilters();
     renderEncResults();
@@ -224,6 +427,20 @@
     }
   }
 
+  function renderEquipRefChip(eqId, prefixTag) {
+    const eq = state.data.equipment[eqId];
+    if (!eq) return '';
+    const extra = eq.dice
+      ? '<span class="chip-dice">' + esc(eq.dice.formula) + '</span>'
+      : eq.kind === 'shield'
+        ? '<span class="chip-tag">盾' + eq.power + '/耐' + eq.durability + '</span>'
+        : eq.ability_slot
+          ? '<span class="chip-tag">' + esc(state.data.constants.ability_slots[eq.ability_slot].name) + '</span>'
+          : '';
+    const pre = prefixTag ? '<span class="chip-tag">' + esc(prefixTag) + '</span>' : '';
+    return '<button type="button" class="ref-chip" data-inspect-equip="' + esc(eqId) + '">' + pre + esc(eq.name) + extra + '</button>';
+  }
+
   function renderEncResults() {
     const q = state.encQuery;
     const out = $('#enc-results');
@@ -242,9 +459,12 @@
       $('#enc-count').textContent = kits.length + ' / ' + state.data.meta.kits_count + ' キット表示中';
       out.innerHTML = kits.map((k) => {
         const t = k.totals;
-        const fixedFns = slots.flatMap((s) => k.parts[s].functions.map((f) => slotNames[s] + ':' + (eqMap[f] ? eqMap[f].name : f)));
-        const itemsText = k.items.map((i) => eqMap[i] ? eqMap[i].name : i).join(' / ') || 'なし';
-        return '<div class="card">' +
+        const uniqueItems = Array.from(new Set(k.items));
+        const itemChips = uniqueItems.map((it) => renderEquipRefChip(it)).join('');
+        const fixedChips = slots.flatMap((s) =>
+          k.parts[s].functions.map((f) => renderEquipRefChip(f, slotNames[s].slice(0, 1) + ':'))
+        ).join('');
+        return '<div class="card card-interactive" data-inspect-kit="' + esc(k.id) + '">' +
           '<div class="enc-card-top"><div><div class="enc-card-title">' + esc(k.name) + '</div><div class="enc-card-sub">' + esc(k.work) + '</div></div>' +
           '<div class="price-tag">' + (k.price / 100) + 'C（' + k.price.toLocaleString() + '円）</div></div>' +
           '<div class="stat-pills">' +
@@ -253,9 +473,12 @@
             '<span class="badge badge-mono">物' + t.physical + ' / ビ' + t.beam + '</span>' +
             '<span class="badge badge-mono">容量 ' + t.capacity + '</span>' +
           '</div>' +
-          '<div class="enc-card-sub"><strong>付属：</strong>' + esc(itemsText) + '</div>' +
-          (fixedFns.length ? '<div class="enc-card-sub mt-sm"><strong>固定機能：</strong>' + esc(fixedFns.join(' / ')) + '</div>' : '') +
-          '<div class="mt-sm"><button class="btn btn-secondary btn-sm" data-open-kit="' + esc(k.id) + '">🔧 このキットで製作机を開く</button></div>' +
+          (itemChips ? '<div class="enc-card-sub">付属武装・装備</div><div class="ref-chips">' + itemChips + '</div>' : '') +
+          (fixedChips ? '<div class="enc-card-sub mt-sm">固定機能・武装</div><div class="ref-chips">' + fixedChips + '</div>' : '') +
+          '<div class="card-actions">' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-inspect-kit="' + esc(k.id) + '">詳細・全武装表</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-open-kit="' + esc(k.id) + '">製作机で開く</button>' +
+          '</div>' +
         '</div>';
       }).join('');
     } else if (state.activeEnc === 'equipment') {
@@ -268,33 +491,24 @@
         return hay.includes(q);
       });
       $('#enc-count').textContent = items.length + ' / ' + state.data.meta.equipment_count + ' 装備表示中';
-      const kindJa = { shooting: '射撃', melee: '格闘', shield: '盾', feature: '機能' };
-      out.innerHTML = items.map(([, e]) => {
-        const badges = ['<span class="badge">' + (kindJa[e.kind] || e.kind) + '</span>'];
-        if (e.attribute) badges.push('<span class="badge ' + (e.attribute === 'beam' ? 'badge-blue' : 'badge-amber') + '">' + (e.attribute === 'beam' ? 'ビーム' : '実弾') + '</span>');
-        badges.push('<span class="badge badge-mono">容量' + e.capacity + '</span>');
-        if (e.hands != null) badges.push('<span class="badge badge-mono">手' + e.hands + (e.hands >= 2 ? '(盾半減)' : '') + '</span>');
-        if (e.dice) {
-          badges.push('<span class="badge badge-red badge-mono">🎲 ' + esc(e.dice.formula) + '（期待' + e.damage + '）</span>');
-          badges.push('<span class="badge">' + esc(e.dice.category) + '</span>');
-        }
-        const tags = e.tags || [];
-        if (tags.includes('spread')) badges.push('<span class="badge badge-red">散弾：相手装甲2倍</span>');
-        if (tags.includes('remote') || tags.includes('psycommu') || tags.includes('gn_bit')) badges.push('<span class="badge badge-blue">遠隔：要《空間認識》</span>');
-        if (tags.includes('rapid')) badges.push('<span class="badge badge-green">連射可</span>');
-        if (tags.includes('one_shot')) badges.push('<span class="badge badge-red">1試合1回</span>');
-        if (e.ability_slot) {
-          const sl = state.data.constants.ability_slots[e.ability_slot];
-          if (sl) badges.push('<span class="badge badge-amber">' + esc(sl.name) + '</span>');
-        }
+      out.innerHTML = items.map(([eqId, e]) => {
+        const sources = (state.data.equipment_sources || {})[eqId] || [];
+        const srcPreview = sources.slice(0, 4).map((s) =>
+          '<button type="button" class="ref-chip" data-inspect-kit="' + esc(s.kit_id) + '">' + esc(s.kit_name) + '</button>'
+        ).join('') + (sources.length > 4 ? '<span class="badge">他 ' + (sources.length - 4) + '機</span>' : '');
         let body = '';
         if (e.kind === 'shooting' || e.kind === 'melee') {
-          body = '<div class="enc-card-sub">命中 ' + (e.accuracy >= 0 ? '+' + e.accuracy : e.accuracy) + ' ／ 射程 ' + e.minimum + '〜' + e.maximum + ' ／ 消費 ' + e.ap + 'AP</div>';
+          body = '<div class="enc-card-sub">命中 ' + formatSigned(e.accuracy || 0) + ' ／ 射程 ' + e.minimum + '〜' + e.maximum + ' ／ 消費 ' + e.ap + 'AP</div>';
         } else if (e.kind === 'shield') {
           body = '<div class="enc-card-sub">盾軽減 ' + e.power + ' ／ 盾耐久 ' + e.durability + '</div>';
         }
         if (e.effect) body += '<div class="enc-card-sub mt-sm">' + esc(e.effect) + '</div>';
-        return '<div class="card"><div class="enc-card-title">' + esc(e.name) + '</div><div class="stat-pills">' + badges.join('') + '</div>' + body + '</div>';
+        return '<div class="card card-interactive" data-inspect-equip="' + esc(eqId) + '">' +
+          '<div class="enc-card-title">' + esc(e.name) + '</div>' +
+          '<div class="stat-pills">' + equipBadgesHtml(e) + '</div>' +
+          body +
+          (sources.length ? '<div class="enc-card-sub mt-sm">収録キット（' + sources.length + '）</div><div class="ref-chips">' + srcPreview + '</div>' : '') +
+        '</div>';
       }).join('');
     } else if (state.activeEnc === 'skills') {
       const allSkills = [
@@ -307,8 +521,8 @@
         return [s.id, s.name, s.type || '', s.effect || '', s.limit || ''].join(' ').toLowerCase().includes(q);
       });
       $('#enc-count').textContent = allSkills.length + ' / ' + state.data.meta.skills_count + ' スキル表示中';
-      out.innerHTML = allSkills.map((s) => {
-        return '<div class="card">' +
+      out.innerHTML = allSkills.map((s) =>
+        '<div class="card">' +
           '<div class="enc-card-top"><div class="enc-card-title">《' + esc(s.name) + '》</div>' +
           '<span class="badge ' + (s.side === 'F' ? 'badge-blue' : 'badge-green') + '">' + s.side + ' Lv' + s.level + '</span></div>' +
           '<div class="stat-pills">' +
@@ -317,12 +531,12 @@
             (s.limit ? '<span class="badge badge-amber">' + esc(s.limit) + '</span>' : '') +
           '</div>' +
           '<div class="enc-card-sub">' + esc(s.effect) + '</div>' +
-        '</div>';
-      }).join('');
+        '</div>'
+      ).join('');
     } else {
       const spCards = Object.entries(state.data.constants.spirit_commands).map(([, sp]) =>
         '<div class="card">' +
-          '<div class="enc-card-top"><div class="enc-card-title">★ 切り札《' + esc(sp.name) + '》</div><span class="badge badge-red">AP 0</span></div>' +
+          '<div class="enc-card-top"><div class="enc-card-title">切り札《' + esc(sp.name) + '》</div><span class="badge badge-red">AP 0</span></div>' +
           '<div class="stat-pills"><span class="badge badge-amber">' + esc(sp.timing) + '</span></div>' +
           '<div class="enc-card-sub">' + esc(sp.effect) + '</div>' +
         '</div>'
@@ -330,7 +544,7 @@
       const toolCards = Object.entries(state.data.constants.tools).map(([, t]) => {
         const eff = ['hp', 'capacity', 'beam', 'custom'].filter((k) => t[k]).map((k) => ({ hp: '耐久', capacity: '容量', beam: 'ビーム装甲', custom: 'カスタム枠' }[k] + '+' + t[k])).join(' / ');
         return '<div class="card">' +
-          '<div class="enc-card-top"><div class="enc-card-title">🛠 ' + esc(t.name) + '</div><div class="price-tag">' + t.price.toLocaleString() + '円</div></div>' +
+          '<div class="enc-card-top"><div class="enc-card-title">' + esc(t.name) + '</div><div class="price-tag">' + t.price.toLocaleString() + '円</div></div>' +
           '<div class="stat-pills"><span class="badge badge-green">恒久ツール</span><span class="badge">' + esc(eff) + '</span></div>' +
           '<div class="enc-card-sub">《常連》取得時は ' + Math.max(100, t.price - 2000).toLocaleString() + '円（2,000円引き）。購入IAP 0。</div>' +
         '</div>';
@@ -473,7 +687,6 @@
   }
 
   function syncEnhancedParts(row) {
-    // In growth mode, ensure enhanced_parts mirrors active part_upgrades so assemble() validates cleanly
     const enh = [];
     for (const sl of state.data.constants.slots) {
       const mods = (row.build.part_upgrades || {})[sl];
@@ -575,17 +788,20 @@
     const kitsEl = $('#ws-owned-kits');
     kitsEl.innerHTML = row.build.owned_kits.map((kid, idx) => {
       const k = state.data.kits[kid];
-      return '<span class="chip">' + esc(k ? k.name : kid) + '（' + (k ? k.price.toLocaleString() + '円' : '') + '）' +
+      return '<span class="chip"><span style="cursor:pointer" data-inspect-kit="' + esc(kid) + '">' + esc(k ? k.name : kid) + '（' + (k ? k.price.toLocaleString() + '円' : '') + '）</span>' +
         '<button type="button" data-rm-kit="' + idx + '" title="削除">×</button></span>';
     }).join('') || '<span class="muted">キット未追加</span>';
     kitsEl.onclick = (e) => {
       const btn = e.target.closest('[data-rm-kit]');
-      if (!btn) return;
-      row.build.owned_kits.splice(parseInt(btn.dataset.rmKit, 10), 1);
-      renderWorkshop();
+      if (btn) {
+        row.build.owned_kits.splice(parseInt(btn.dataset.rmKit, 10), 1);
+        renderWorkshop();
+        return;
+      }
+      const insp = e.target.closest('[data-inspect-kit]');
+      if (insp) openKitSheet(insp.dataset.inspectKit);
     };
 
-    // Packs (add/remove whole pack items cleanly)
     const packsEl = $('#ws-packs');
     packsEl.innerHTML = Object.entries(state.data.constants.packs).map(([pk, pData]) => {
       const itemText = pData.items.map((it) => state.data.equipment[it] ? state.data.equipment[it].name : it).join('・');
@@ -611,7 +827,6 @@
       }
     };
 
-    // Permanent Tools
     const toolsEl = $('#ws-tools');
     const bSkills = row.pilot.builder_skills || [];
     toolsEl.innerHTML = Object.entries(state.data.constants.tools).map(([tk, t]) => {
@@ -644,13 +859,13 @@
         return '<option value="' + esc(kid) + '"' + (kid === curKit ? ' selected' : '') + '>' + esc(k ? k.name : kid) + '</option>';
       }).join('');
       const pInfo = state.data.kits[curKit] ? state.data.kits[curKit].parts[sl] : null;
-      const fnNames = pInfo && pInfo.functions.length
-        ? ' ／ 機能: ' + pInfo.functions.map((f) => state.data.equipment[f] ? state.data.equipment[f].name : f).join('・')
+      const fnChips = pInfo && pInfo.functions.length
+        ? '<div class="ref-chips">' + pInfo.functions.map((f) => renderEquipRefChip(f)).join('') + '</div>'
         : '';
       let upgHtml = '';
       if (!row.initial) {
         const u = (row.build.part_upgrades || {})[sl] || {};
-        upgHtml = '<div class="part-upg-row"><span>強化(計+3迄):</span>' +
+        upgHtml = '<div class="part-upg-row"><span>強化(+3迄):</span>' +
           '<label>HP<input type="number" min="0" max="3" data-upg="' + sl + ':hp" value="' + (u.hp || 0) + '"></label>' +
           '<label>容<input type="number" min="0" max="3" data-upg="' + sl + ':capacity" value="' + (u.capacity || 0) + '"></label>' +
           (sl === 'body'
@@ -659,21 +874,27 @@
             : '') +
           '</div>';
       }
-      return '<div class="part-box">' +
-        '<label>' + esc(state.data.constants.slot_names[sl]) + '</label>' +
+      const badgeTxt = pInfo
+        ? 'HP ' + pInfo.hp + ' / 容 ' + pInfo.capacity + (sl === 'body' ? ' / 物' + pInfo.physical + ' ビ' + pInfo.beam : sl === 'backpack' ? ' / AP ' + pInfo.ap : '')
+        : '';
+      return '<div class="part-box" data-slot="' + sl + '">' +
+        '<label><span>' + esc(state.data.constants.slot_names[sl]) + '</span><span class="badge badge-mono">' + esc(badgeTxt) + '</span></label>' +
         '<select data-part-slot="' + sl + '">' + opts + '</select>' +
-        (pInfo ? '<div class="part-meta">HP ' + pInfo.hp + ' / 容 ' + pInfo.capacity + (sl === 'body' ? ' / 物' + pInfo.physical + ' ビ' + pInfo.beam : '') + (sl === 'backpack' ? ' / AP ' + pInfo.ap : '') + esc(fnNames) + '</div>' : '') +
+        fnChips +
         upgHtml +
       '</div>';
     }).join('');
 
+    grid.onclick = (e) => {
+      const eqBtn = e.target.closest('[data-inspect-equip]');
+      if (eqBtn) openEquipSheet(eqBtn.dataset.inspectEquip);
+    };
     grid.onchange = (e) => {
       const sel = e.target.closest('[data-part-slot]');
       if (sel) {
         const sl = sel.dataset.partSlot;
         row.build.parts[sl] = sel.value;
         if (!row.initial && !row.build.owned_kits.includes(sel.value)) {
-          // Register as owned_part in growth mode for seamless mixing
           if (!row.build.owned_parts.some((p) => p[0] === sel.value && p[1] === sl)) {
             row.build.owned_parts.push([sel.value, sl]);
           }
@@ -734,18 +955,26 @@
     eqEl.innerHTML = keys.map((k) => {
       const eq = state.data.equipment[k];
       const on = (activeCounts[k] || 0) > 0;
-      const diceStr = eq.dice ? ' [' + eq.dice.formula + ']' : '';
-      return '<label class="equip-item' + (on ? ' checked' : '') + '">' +
-        '<input type="checkbox" data-eq="' + esc(k) + '"' + (on ? ' checked' : '') + '>' +
-        '<div><strong>' + esc(eq.name) + '</strong> <span class="badge badge-mono">容' + eq.capacity + '</span>' +
-        (diceStr ? ' <span class="badge badge-red badge-mono">' + esc(diceStr) + '</span>' : '') +
-        (eq.ability_slot ? ' <span class="badge badge-amber">' + esc(state.data.constants.ability_slots[eq.ability_slot].name) + '</span>' : '') +
-        '<div class="enc-card-sub">' + (eq.kind === 'shooting' || eq.kind === 'melee'
-          ? '威力' + eq.damage + ' / 命中' + (eq.accuracy >= 0 ? '+' + eq.accuracy : eq.accuracy) + ' / 射程' + eq.minimum + '-' + eq.maximum + ' / ' + eq.ap + 'AP'
-          : eq.kind === 'shield' ? '軽減' + eq.power + ' / 耐久' + eq.durability : esc(eq.effect || '')) +
-        '</div></div></label>';
+      const diceStr = eq.dice ? eq.dice.formula : '';
+      return '<div class="equip-item' + (on ? ' checked' : '') + '">' +
+        '<label class="equip-item-main">' +
+          '<input type="checkbox" data-eq="' + esc(k) + '"' + (on ? ' checked' : '') + '>' +
+          '<div><strong>' + esc(eq.name) + '</strong> <span class="badge badge-mono">容' + eq.capacity + '</span>' +
+          (diceStr ? ' <span class="badge badge-red badge-mono">' + esc(diceStr) + '</span>' : '') +
+          (eq.ability_slot ? ' <span class="badge badge-indigo">' + esc(state.data.constants.ability_slots[eq.ability_slot].name) + '</span>' : '') +
+          '<div class="enc-card-sub">' + (eq.kind === 'shooting' || eq.kind === 'melee'
+            ? '期待' + eq.damage + ' / 命中' + formatSigned(eq.accuracy || 0) + ' / 射程' + eq.minimum + '-' + eq.maximum + ' / ' + eq.ap + 'AP'
+            : eq.kind === 'shield' ? '軽減' + eq.power + ' / 耐久' + eq.durability : esc(eq.effect || '')) +
+          '</div></div>' +
+        '</label>' +
+        '<button type="button" class="info-btn" data-inspect-equip="' + esc(k) + '" title="装備詳細を見る">i</button>' +
+      '</div>';
     }).join('') || '<span class="muted">使用可能な装備がありません</span>';
 
+    eqEl.onclick = (e) => {
+      const info = e.target.closest('[data-inspect-equip]');
+      if (info) openEquipSheet(info.dataset.inspectEquip);
+    };
     eqEl.onchange = (e) => {
       const cb = e.target.closest('[data-eq]');
       if (!cb) return;
@@ -759,7 +988,6 @@
       renderWorkshop();
     };
 
-    // Custom editor for active weapons & shields
     const custEl = $('#ws-custom-list');
     const customTargets = Array.from(new Set(row.build.active)).filter((k) => {
       const eq = state.data.equipment[k];
@@ -804,7 +1032,6 @@
       }
     };
 
-    // Special options
     const spEl = $('#ws-special-opts');
     const bSkills = row.pilot.builder_skills || [];
     const opts = [];
@@ -833,7 +1060,7 @@
         budgetTxt = ' ／ 初期資金 ' + st.budgetInfo.totalCost.toLocaleString() + '円 / ' + st.budgetInfo.funds.toLocaleString() +
           '円（残 ' + st.budgetInfo.remaining.toLocaleString() + '円）';
       }
-      banner.textContent = '✅ ルール適合・出撃可能！ 容量 ' + st.used_capacity + '/' + st.capacity +
+      banner.textContent = '✓ ルール適合・出撃可能 — 容量 ' + st.used_capacity + '/' + st.capacity +
         ' ／ カスタム ' + st.custom_spent + '/' + st.custom_budget + budgetTxt;
       $('#ws-cap-badge').textContent = '容量 ' + st.used_capacity + ' / ' + st.capacity;
       $('#ws-custom-badge').textContent = 'カスタム ' + st.custom_spent + ' / ' + st.custom_budget;
@@ -843,9 +1070,9 @@
         .map((e) => {
           const hitMod = (e.kind === 'melee' ? st.melee : st.shoot) + (e.accuracy || 0);
           return '<div class="weapon-preview"><strong>' + esc(e.name) + '</strong><br>' +
-            '命中 <code>2d6+' + hitMod + '</code> ／ ダメージ <code>' + esc(e.dice ? e.dice.formula : e.damage) + '</code>（期待' + e.damage + '）<br>' +
+            '命中 <code>2d6' + formatSigned(hitMod) + '</code> ／ ダメージ <code>' + esc(e.dice ? e.dice.formula : e.damage) + '</code>（期待' + e.damage + '）<br>' +
             '射程 ' + e.minimum + '〜' + e.maximum + ' ／ ' + e.ap + 'AP' +
-            ((e.tags || []).includes('spread') ? ' ／ <strong style="color:#dc2626">散弾:装甲2倍</strong>' : '') +
+            ((e.tags || []).includes('spread') ? ' ／ <strong style="color:#c92a2a">散弾:装甲2倍</strong>' : '') +
             '</div>';
         }).join('') || '<div class="muted">武装未選択</div>';
 
@@ -910,7 +1137,7 @@
       const file = e.target.files[0];
       if (!file) {
         state.udImageBytes = null; state.udImageId = null; state.udImageExt = null;
-        $('#ud-image-preview').textContent = '画像未設定';
+        $('#ud-image-preview').textContent = '未設定';
         refreshUdonarium();
         return;
       }
@@ -942,7 +1169,7 @@
         await navigator.clipboard.writeText(pack.palette);
         const btn = $('#ud-copy-palette');
         const old = btn.textContent;
-        btn.textContent = '✅ コピーしました！';
+        btn.textContent = '✓ コピーしました';
         setTimeout(() => { btn.textContent = old; }, 1600);
       } catch {
         alert('クリップボードへのコピーに失敗しました。プレビューから選択してコピーしてください。');
