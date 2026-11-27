@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>ガンプラチームバトルTRPG α — ルール・図鑑・製作机・ユドナリウム出力</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-badge">ALPHA</span>
+        <div>
+          <h1>ガンプラチームバトルTRPG</h1>
+          <p class="brand-sub" id="meta-summary">データ読み込み中...</p>
+        </div>
+      </div>
+      <nav class="main-nav" role="tablist" aria-label="メイン機能">
+        <button class="nav-tab active" data-tab="rules" role="tab" aria-selected="true">📖 ルール閲覧</button>
+        <button class="nav-tab" data-tab="encyclopedia" role="tab" aria-selected="false">📚 検索付き図鑑</button>
+        <button class="nav-tab" data-tab="workshop" role="tab" aria-selected="false">🔧 ブラウザ版製作机</button>
+        <button class="nav-tab" data-tab="udonarium" role="tab" aria-selected="false">🎲 ユドナリウム出力</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: ルール閲覧 -->
+    <section id="tab-rules" class="tab-panel active">
+      <div class="subbar">
+        <div class="pill-group" id="doc-tabs"></div>
+        <div class="search-box compact">
+          <input type="search" id="doc-search" placeholder="この文書内を検索..." aria-label="文書内検索">
+          <span class="search-count" id="doc-search-count"></span>
+        </div>
+      </div>
+      <div class="rules-layout">
+        <aside class="toc-panel">
+          <div class="panel-title">目次</div>
+          <ul id="doc-toc" class="toc-list"></ul>
+        </aside>
+        <article class="doc-card">
+          <div id="doc-content" class="markdown-body"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 2: 検索付き図鑑 -->
+    <section id="tab-encyclopedia" class="tab-panel">
+      <div class="subbar">
+        <div class="pill-group" id="enc-tabs">
+          <button class="pill active" data-enc="kits">キット一覧</button>
+          <button class="pill" data-enc="equipment">武装・機能</button>
+          <button class="pill" data-enc="skills">スキル</button>
+          <button class="pill" data-enc="spirits">切り札・ツール</button>
+        </div>
+        <div class="search-box">
+          <input type="search" id="enc-search" placeholder="名称・作品・効果・タグで検索..." aria-label="図鑑検索">
+        </div>
+      </div>
+      <div id="enc-filters" class="filter-bar"></div>
+      <div id="enc-count" class="result-meta"></div>
+      <div id="enc-results" class="card-grid"></div>
+    </section>
+
+    <!-- TAB 3: ブラウザ版製作机 -->
+    <section id="tab-workshop" class="tab-panel">
+      <div class="workshop-toolbar">
+        <div class="toolbar-group">
+          <label class="inline-label">サンプル読込:
+            <select id="ws-example-select"></select>
+          </label>
+          <button class="btn btn-secondary" id="ws-load-example">読込</button>
+          <button class="btn btn-secondary" id="ws-new-blank">新規作成</button>
+        </div>
+        <div class="toolbar-group">
+          <label class="mode-toggle">
+            <input type="checkbox" id="ws-growth-mode">
+            <span>成長・継続モード（初期制限解除・部位強化可）</span>
+          </label>
+        </div>
+        <div class="toolbar-group">
+          <label class="btn btn-secondary file-btn">
+            📂 JSON読込
+            <input type="file" id="ws-import-json" accept=".json,application/json" hidden>
+          </label>
+          <button class="btn btn-secondary" id="ws-export-json">💾 JSON保存</button>
+          <button class="btn btn-primary" id="ws-goto-udon">🎲 ユドナリウム出力へ</button>
+        </div>
+      </div>
+
+      <div id="ws-status-banner" class="status-banner"></div>
+
+      <div class="workshop-grid">
+        <div class="workshop-main">
+          <!-- 基本情報・能力値 -->
+          <div class="card">
+            <h2 class="card-heading">1. パイロット・基礎能力</h2>
+            <div class="form-row two-col">
+              <label class="field">
+                <span>パイロット名</span>
+                <input type="text" id="ws-pilot-name" placeholder="例: アキ">
+              </label>
+              <label class="field">
+                <span>ガンプラ機体名</span>
+                <input type="text" id="ws-build-name" placeholder="例: グフ・カスタム">
+              </label>
+            </div>
+            <div class="attrs-grid">
+              <div class="attr-group">
+                <div class="attr-header">
+                  <strong>ファイター能力（F）</strong>
+                  <span id="ws-f-sum" class="badge">合計 0</span>
+                </div>
+                <div class="stepper-list" id="ws-f-steppers"></div>
+              </div>
+              <div class="attr-group">
+                <div class="attr-header">
+                  <strong>ビルダー能力（B）</strong>
+                  <span id="ws-b-sum" class="badge">合計 0</span>
+                </div>
+                <div class="stepper-list" id="ws-b-steppers"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- スキル -->
+          <div class="card">
+            <h2 class="card-heading">2. スキル選択</h2>
+            <div class="two-col-stack">
+              <div>
+                <div class="sub-heading">
+                  <span>ファイタースキル</span>
+                  <span id="ws-f-skill-quota" class="badge"></span>
+                </div>
+                <input type="search" id="ws-f-skill-filter" class="mini-search" placeholder="Fスキル絞込...">
+                <div id="ws-f-skills" class="skill-picker"></div>
+              </div>
+              <div>
+                <div class="sub-heading">
+                  <span>ビルダースキル</span>
+                  <span id="ws-b-skill-quota" class="badge"></span>
+                </div>
+                <input type="search" id="ws-b-skill-filter" class="mini-search" placeholder="Bスキル絞込...">
+                <div id="ws-b-skills" class="skill-picker"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 所持キット・パック・ツール -->
+          <div class="card">
+            <h2 class="card-heading">3. 所持キット・追加パック・恒久ツール</h2>
+            <div class="form-row">
+              <select id="ws-add-kit-select"></select>
+              <button class="btn btn-primary" id="ws-add-kit-btn">＋ キット追加</button>
+              <button class="btn btn-secondary" id="ws-apply-all-parts-btn" title="選択中のキットで6部位を統一する">6部位一括適用</button>
+            </div>
+            <div id="ws-owned-kits" class="chip-list"></div>
+
+            <div class="two-col-stack mt-md">
+              <div>
+                <div class="sub-heading"><span>追加パック（初期購入可）</span></div>
+                <div id="ws-packs" class="check-grid"></div>
+              </div>
+              <div>
+                <div class="sub-heading"><span>恒久ツール</span></div>
+                <div id="ws-tools" class="check-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6部位ミキシング＆部位強化 -->
+          <div class="card">
+            <h2 class="card-heading">4. 6部位構成（ミキシング・部位強化）</h2>
+            <div id="ws-parts-grid" class="parts-grid"></div>
+          </div>
+
+          <!-- 使用装備・カスタム -->
+          <div class="card">
+            <h2 class="card-heading">5. 使用装備・装備カスタム・特殊設定</h2>
+            <div class="sub-heading">
+              <span>使用装備（所持キット付属品＋6部位固定機能＋スキル機能）</span>
+              <span id="ws-cap-badge" class="badge"></span>
+            </div>
+            <div id="ws-active-equip" class="equip-picker"></div>
+
+            <div class="sub-heading mt-md">
+              <span>装備カスタム（威力+1=1点 / 命中+1=2点 / 最大射程+1=1点 / 盾性能+1=2点）</span>
+              <span id="ws-custom-badge" class="badge"></span>
+            </div>
+            <div id="ws-custom-list" class="custom-list"></div>
+
+            <div class="special-opts mt-md" id="ws-special-opts"></div>
+          </div>
+        </div>
+
+        <!-- サイドバー：ライブ計算プレビュー -->
+        <aside class="workshop-sidebar">
+          <div class="card sticky-card">
+            <h2 class="card-heading">機体スペック（自動計算）</h2>
+            <div id="ws-summary-panel"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 4: ユドナリウムコマ出力 -->
+    <section id="tab-udonarium" class="tab-panel">
+      <div class="udon-grid">
+        <div class="card">
+          <h2 class="card-heading">ユドナリウムコマ（.zip）出力設定</h2>
+          <p class="muted">本家 Udonarium / Lily / Fly 共通の標準 <code>data.xml</code> 形式で出力します。生成された <code>.zip</code> ファイルをそのまま盤面へドラッグ＆ドロップするだけで読み込みできます。</p>
+
+          <div class="form-row mt-sm">
+            <label class="field">
+              <span>データ元</span>
+              <select id="ud-source-select">
+                <option value="workshop">現在のブラウザ版製作機の機体</option>
+              </select>
+            </label>
+            <label class="btn btn-secondary file-btn" style="align-self:end;">
+              📂 別JSON読込（複数機対応）
+              <input type="file" id="ud-import-json" accept=".json,application/json" hidden>
+            </label>
+          </div>
+
+          <div class="form-row two-col mt-sm">
+            <label class="field">
+              <span>コマ表示名</span>
+              <input type="text" id="ud-display-name" placeholder="例: グフ・カスタム（アキ）">
+            </label>
+            <label class="field">
+              <span>コマサイズ</span>
+              <input type="number" id="ud-size" value="1" min="1" max="4" step="1">
+            </label>
+          </div>
+
+          <div class="form-row mt-sm">
+            <label class="field">
+              <span>切り札メモ（任意・チャットパレット＆メモ欄に追記）</span>
+              <input type="text" id="ud-spirits-note" placeholder="例: 必中／ひらめき／熱血">
+            </label>
+          </div>
+
+          <div class="form-row mt-sm">
+            <label class="field">
+              <span>コマ画像（任意・PNG/JPG/WebP。未設定でも出力可）</span>
+              <input type="file" id="ud-image-file" accept="image/png,image/jpeg,image/webp,image/gif">
+            </label>
+            <div id="ud-image-preview" class="img-preview">画像未設定</div>
+          </div>
+
+          <div id="ud-error" class="status-banner hidden"></div>
+
+          <div class="udon-actions mt-md">
+            <button class="btn btn-primary btn-lg" id="ud-download-zip">📦 ユドナリウムコマ (.zip) をダウンロード</button>
+            <button class="btn btn-secondary" id="ud-copy-palette">📋 チャットパレットをコピー</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-heading">チャットパレット プレビュー</h2>
+          <pre id="ud-palette-preview" class="code-preview"></pre>
+          <details class="mt-md">
+            <summary class="details-summary">data.xml プレビューを表示</summary>
+            <pre id="ud-xml-preview" class="code-preview small"></pre>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>ガンプラチームバトルTRPG α（内輪試遊・二次創作TRPG）／ 検索エンジン非掲載設定（noindex / robots.txt）</p>
+  </footer>
+
+  <script src="./rules_engine.js"></script>
+  <script src="./udonarium.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
