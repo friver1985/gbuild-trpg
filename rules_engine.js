@@ -376,7 +376,7 @@
       }
     }
 
-    // Ability slots
+    // Exclusive feature tags (装甲 / 操縦 / 支援) with optional Builder Lv9 hybrid skills
     for (const [slotKey, slotInfo] of Object.entries(ABILITY_SLOTS)) {
       let usedSlot = 0;
       for (const [k, cnt] of Object.entries(active)) {
@@ -384,8 +384,11 @@
           usedSlot += cnt;
         }
       }
-      if (slotInfo.limit != null && usedSlot > slotInfo.limit) {
-        throw new Error(slotInfo.name + 'は' + slotInfo.limit + 'つまで');
+      const effLimit = slotInfo.limit != null
+        ? slotInfo.limit + (slotInfo.hybrid_skill && bSkills.includes(slotInfo.hybrid_skill) ? 1 : 0)
+        : null;
+      if (effLimit != null && usedSlot > effLimit) {
+        throw new Error('機能タグ「' + slotInfo.name + '」を持つ機能は' + effLimit + 'つまで（機構移植を含む）');
       }
     }
 
@@ -407,8 +410,8 @@
     if ((active.satellite_cannon || active.twin_satellite_cannon) && !active.satellite_system) {
       throw new Error('サテライトシステムが必要');
     }
-    if (active.gund_bits && !active.gund_control) {
-      throw new Error('ガンビットには使用可能なGUND制御が必要');
+    if (active.gund_bits && !(active.gund_control || active.gund_calibarn)) {
+      throw new Error('ガンビットには使用可能なGUNDフォーマットが必要');
     }
     if (active.super_mode && !active.mobile_trace) {
       throw new Error('スーパーモードにはモビルトレースが必要');
@@ -471,8 +474,12 @@
     }
     if (bSkills.includes('beam_coating')) beam += 2;
     if (active.movable_frame || active.core_block) hp += 4;
-    if (active.chobham || active.full_armor) { hp += 4; physical += 2; ap -= 1; }
-    if (['nanolaminate', 'beam_coat_armor', 'femtech_armor'].some((k) => active[k])) beam += 2;
+    for (const k of ['chobham', 'full_armor']) {
+      if (active[k]) { hp += 4; physical += 2; ap -= 1; }
+    }
+    for (const k of ['nanolaminate', 'beam_coat_armor', 'femtech_armor']) {
+      if (active[k]) beam += 2;
+    }
 
     let budget = stats.custom + tool.custom;
     if (build.particle_coat) {

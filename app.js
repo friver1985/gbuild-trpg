@@ -157,11 +157,26 @@
     return out.join('');
   }
 
+  function renderSpecText(text) {
+    const lines = String(text || '').split('\n');
+    if (lines.length === 1) return esc(lines[0]);
+    return lines.map((ln) => {
+      if (ln.startsWith('・')) {
+        return '<div class="spec-bullet">' + esc(ln) + '</div>';
+      }
+      return '<div>' + esc(ln) + '</div>';
+    }).join('');
+  }
+
   function renderFeatureSpecHtml(e) {
     if (Array.isArray(e.spec) && e.spec.length) {
-      const clsMap = { '常時': 'blue', '起動': 'red', '切替': 'amber', '反応': 'indigo', '効果': 'green', '条件': 'slate', '消費': 'amber', '代償': 'red', '制限': 'slate' };
+      const clsMap = {
+        '常時': 'blue', '起動': 'red', '切替': 'amber', '反応': 'indigo',
+        'タイミング': 'indigo', '効果': 'green', '条件': 'slate',
+        '消費': 'amber', '代償': 'red', '制限': 'slate',
+      };
       return '<dl class="feat-spec">' + e.spec.map((row) =>
-        '<div class="feat-spec-row"><dt class="feat-tag feat-tag-' + (clsMap[row.label] || 'slate') + '">' + esc(row.label) + '</dt><dd>' + esc(row.text) + '</dd></div>'
+        '<div class="feat-spec-row"><dt class="feat-tag feat-tag-' + (clsMap[row.label] || 'slate') + '">' + esc(row.label) + '</dt><dd>' + renderSpecText(row.text) + '</dd></div>'
       ).join('') + '</dl>';
     }
     return e.effect ? '<div class="enc-card-sub mt-sm">' + esc(e.effect) + '</div>' : '';
@@ -192,7 +207,7 @@
     if (tags.includes('snare')) badges.push('<span class="badge badge-amber">拘束：移動AP+2</span>');
     if (e.ability_slot) {
       const sl = state.data.constants.ability_slots[e.ability_slot];
-      if (sl) badges.push('<span class="badge badge-indigo">' + esc(sl.name) + '（上限1）</span>');
+      if (sl) badges.push('<span class="badge badge-indigo">タグ：' + esc(sl.name) + '</span>');
     }
     return badges.join('');
   }
@@ -282,8 +297,14 @@
     } else if (top.kind === 'equip') {
       const eq = eqMap[top.id];
       const sources = (state.data.equipment_sources || {})[top.id] || [];
+      const kindJa = { shooting: '射撃武器', melee: '格闘武器', shield: '盾', feature: '特殊機能' };
+      const subParts = [kindJa[eq.kind] || eq.kind];
+      if (eq.attribute) subParts.push(eq.attribute === 'beam' ? 'ビーム属性' : '実弾・物理属性');
+      if (eq.ability_slot && state.data.constants.ability_slots[eq.ability_slot]) {
+        subParts.push('機能タグ：' + state.data.constants.ability_slots[eq.ability_slot].name);
+      }
       $('#sheet-title').textContent = eq.name;
-      $('#sheet-subtitle').textContent = '装備ID: ' + top.id;
+      $('#sheet-subtitle').textContent = subParts.join(' ／ ');
 
       let specGrid = '';
       const slotCost = (eq.hands || 0) > 0
@@ -581,19 +602,16 @@
           '<span class="badge ' + (s.side === 'F' ? 'badge-blue' : 'badge-green') + '">' + (s.side === 'F' ? 'ファイター' : 'ビルダー') + ' Lv' + s.level + '</span></div>' +
           '<div class="stat-pills">' +
             (s.type ? '<span class="badge">' + esc(s.type) + '</span>' : '') +
-            (s.ap != null ? '<span class="badge badge-mono">AP: ' + esc(s.ap) + '</span>' : '') +
-            (s.limit ? '<span class="badge badge-amber">' + esc(s.limit) + '</span>' : '') +
             formatSkillReqBadges(s) +
           '</div>' +
-          '<div class="enc-card-sub">' + esc(s.effect) + '</div>' +
+          renderFeatureSpecHtml(s) +
         '</div>'
       ).join('');
     } else {
       const spCards = Object.entries(state.data.constants.spirit_commands).map(([, sp]) =>
         '<div class="card">' +
           '<div class="enc-card-top"><div class="enc-card-title">〔切り札〕〔' + esc(sp.name) + '〕</div><span class="badge badge-red">AP 0</span></div>' +
-          '<div class="stat-pills"><span class="badge badge-amber">' + esc(sp.timing) + '</span></div>' +
-          '<div class="enc-card-sub">' + esc(sp.effect) + '</div>' +
+          renderFeatureSpecHtml(sp) +
         '</div>'
       );
       const toolCards = Object.entries(state.data.constants.tools).map(([, t]) => {
