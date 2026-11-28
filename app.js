@@ -202,7 +202,7 @@
     const tags = e.tags || [];
     if (tags.includes('rack')) badges.push('<span class="badge badge-green">ラック付き（予備+1）</span>');
     if (tags.includes('spread')) badges.push('<span class="badge badge-red">散弾：相手装甲2倍</span>');
-    if (tags.includes('remote') || tags.includes('psycommu') || tags.includes('gn_bit')) badges.push('<span class="badge badge-blue">遠隔：要《空間認識》</span>');
+    if (tags.includes('remote') || tags.includes('psycommu') || tags.includes('gn_bit')) badges.push('<span class="badge badge-blue">オールレンジ：要《空間認識》</span>');
     if (tags.includes('rapid')) badges.push('<span class="badge badge-green">連射可</span>');
     if (tags.includes('one_shot')) badges.push('<span class="badge badge-red">1試合1回</span>');
     if (tags.includes('snare')) badges.push('<span class="badge badge-amber">拘束：移動AP+2</span>');
@@ -325,6 +325,19 @@
       } else if (eq.kind === 'shield') {
         specGrid = '<table class="sheet-table"><thead><tr><th>盾軽減</th><th>盾耐久</th><th>装備枠</th></tr></thead>' +
           '<tbody><tr><td class="badge-mono"><strong>' + eq.power + '</strong></td><td class="badge-mono"><strong>' + eq.durability + '</strong></td><td class="badge-mono">' + esc(slotCost) + '</td></tr></tbody></table>';
+        if (top.id === 'gatling_shield' && eqMap.gatling_shield_gun) {
+          const gun = eqMap.gatling_shield_gun;
+          specGrid += '<div class="mt-sm"><strong>連動機関砲：' + esc(gun.name) + '（武器枠0で自動搭載）</strong></div>' +
+            '<table class="sheet-table mt-sm"><thead><tr><th>ダメージダイス</th><th>期待値</th><th>命中補正</th><th>射程</th><th>消費AP</th><th>特性</th></tr></thead>' +
+            '<tbody><tr>' +
+              '<td class="badge-mono"><strong>' + esc(gun.dice ? gun.dice.formula : gun.damage) + '</strong></td>' +
+              '<td class="badge-mono">' + gun.damage + '</td>' +
+              '<td class="badge-mono">' + formatSigned(gun.accuracy || 0) + '</td>' +
+              '<td class="badge-mono">' + gun.minimum + '〜' + gun.maximum + '</td>' +
+              '<td class="badge-mono">' + gun.ap + 'AP</td>' +
+              '<td>物理・連射可</td>' +
+            '</tr></tbody></table>';
+        }
       }
 
       const sourceChips = sources.map((s) =>
@@ -644,12 +657,18 @@
     for (const sl of state.data.constants.slots) parts[sl] = kitId;
     const isExpensive = kit.price > 3000;
     const bSkills = isExpensive ? ['parents_backlog'] : ['reinforce'];
+    const hasAllRange = (kit.items || []).some((eid) => {
+      const e = state.data.equipment[eid];
+      const t = (e && e.tags) || [];
+      return t.includes('remote') || t.includes('psycommu') || t.includes('gn_bit');
+    });
+    const fSkills = hasAllRange ? ['spatial_awareness'] : ['aimed_shot'];
     state.wsRow = {
       pilot: {
         name: '新規パイロット',
         fighter: [2, 2, 1],
         builder: [1, 1, 1],
-        fighter_skills: ['aimed_shot'],
+        fighter_skills: fSkills,
         builder_skills: bSkills,
         tools: [],
       },
@@ -1188,6 +1207,27 @@
 
       const sh = st.shield_key ? st.equipment[st.shield_key] : null;
       const ovHp = (st.armor_overflow || 0) * 2;
+      const sysPills = [];
+      if (st.power_initial > 0) sysPills.push('<span class="badge badge-blue">共有電力 ' + st.power_initial + '</span>');
+      if (st.equipment.beam_coat_armor) sysPills.push('<span class="badge badge-blue">塗膜 3（ビーム-4）</span>');
+      if (st.equipment.gund_control) sysPills.push('<span class="badge badge-red">GUND パーメット 0〜5</span>');
+      if (st.equipment.gn_drive) {
+        const gnN = (st.feature_counts && st.feature_counts.gn_drive) || 1;
+        sysPills.push('<span class="badge badge-green">GNドライヴ×' + gnN + '（トランザム AP+' + (4 + 2 * gnN) + '/次+' + (2 + 2 * gnN) + '）</span>');
+      }
+      if (st.equipment.crawler) sysPills.push('<span class="badge badge-amber">キャタピラ走行（荒地AP増なし）</span>');
+      if (st.shield_key === 'gatling_shield') sysPills.push('<span class="badge badge-amber">ガトリング・シールド携行（回避-1・パージ可）</span>');
+      const bSkillsNow = state.wsRow.pilot.builder_skills || [];
+      const partKits = Object.values(state.wsRow.build.parts || {});
+      const eraCounts = { uc: 0, another: 0, build: 0 };
+      for (const pk of partKits) {
+        const ek = state.data.kits[pk] && state.data.kits[pk].era;
+        if (ek && eraCounts[ek] !== undefined) eraCounts[ek] += 1;
+      }
+      const distinctKits = new Set(partKits).size;
+      if (bSkillsNow.includes('uc_lore')) sysPills.push('<span class="badge ' + (eraCounts.uc >= 3 ? 'badge-green' : '') + '">宇宙世紀通 ' + (eraCounts.uc >= 3 ? '発動(+2HP)' : eraCounts.uc + '/3部位') + '</span>');
+      if (bSkillsNow.includes('another_lore')) sysPills.push('<span class="badge ' + (eraCounts.another >= 3 ? 'badge-green' : '') + '">アナザー通 ' + (eraCounts.another >= 3 ? '発動(+2HP)' : eraCounts.another + '/3部位') + '</span>');
+      if (bSkillsNow.includes('build_lore')) sysPills.push('<span class="badge ' + ((eraCounts.build >= 3 || distinctKits >= 3) ? 'badge-green' : '') + '">ビルド通 ' + ((eraCounts.build >= 3 || distinctKits >= 3) ? '発動(+2HP)' : distinctKits + '/3種') + '</span>');
       panel.innerHTML =
         '<div class="summary-kpi">' +
           '<div class="kpi-box"><div class="kpi-label">最大耐久 HP' + (ovHp ? ' (超過+' + ovHp + ')' : '') + '</div><div class="kpi-val">' + st.hp + '</div></div>' +
@@ -1203,7 +1243,8 @@
           '<span class="badge badge-mono">指揮 ' + st.command + (st.command >= 8 ? ' (オーラ+2)' : '') + '</span>' +
           '<span class="badge badge-mono">救援 ' + st.rescue + '</span>' +
         '</div>' +
-        (sh ? '<div class="enc-card-sub mt-sm"><strong>盾：</strong>' + esc(sh.name) + '（軽減 ' + (sh.power + st.guard) + ' / 耐久 ' + sh.durability + ((sh.tags || []).includes('rack') ? ' / ラック予備+1' : '') + '）</div>' : '') +
+        (sysPills.length ? '<div class="stat-pills mt-sm">' + sysPills.join('') + '</div>' : '') +
+        (sh ? '<div class="enc-card-sub mt-sm"><strong>盾：</strong>' + esc(sh.name) + '（軽減 ' + (sh.power + st.guard) + ' / 耐久 ' + sh.durability + ((sh.tags || []).includes('rack') ? ' / ラック予備+1' : '') + (st.shield_key === 'gatling_shield' ? ' / 回避-1・パージ可' : '') + '）</div>' : '') +
         '<div class="sub-heading mt-md"><span>搭載武装とダメージダイス</span></div>' +
         '<div class="summary-list">' + weaponsHtml + '</div>';
     } catch (err) {

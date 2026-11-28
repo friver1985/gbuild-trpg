@@ -46,7 +46,7 @@
       const tagNotes = [];
       if (overflowDmg > 0) tagNotes.push('超過威力+' + overflowDmg);
       if (tags.includes('spread')) tagNotes.push('散弾:相手装甲2倍');
-      if (tags.includes('remote') || tags.includes('psycommu') || tags.includes('gn_bit')) tagNotes.push('遠隔:遮蔽無視');
+      if (tags.includes('remote') || tags.includes('psycommu') || tags.includes('gn_bit')) tagNotes.push('オールレンジ:遮蔽無視');
       if (eq.hands >= 2) tagNotes.push('両手:盾軽減半減');
       if (tags.includes('snare')) tagNotes.push('拘束:次移動AP+2');
       if (tags.includes('one_shot')) tagNotes.push('1試合1回');
@@ -99,6 +99,17 @@
       }
     }
 
+    if (fSkills.includes('full_open_attack')) {
+      lines.push('2d6' + formatSigned(stats.shoot - 2) + ' 【フルオープンアタック】8AP・1試合1回・単体へ射撃最大3種を各1発（命中:射撃-2／回避-1・各武器の命中補正を加算）');
+    }
+    if (fSkills.includes('full_weapon_combo')) {
+      lines.push('2d6' + formatSigned(stats.melee - 2) + ' 【フルウェポンコンビネーション・格闘】8AP・1試合1回・隣接1体へ格闘＋射撃最大3種を各1発（命中-2・移動不可）');
+      lines.push('2d6' + formatSigned(stats.shoot - 2) + ' 【フルウェポンコンビネーション・射撃】各射撃武器1発（命中:射撃-2＋武器命中）');
+    }
+    if (fSkills.includes('multi_lock_attack')) {
+      lines.push('2d6' + formatSigned(stats.shoot - 2) + ' 【マルチロックアタック】8AP・1試合1回・異なる敵2〜4機へ異なる射撃武器各1発（命中:射撃-2＋武器命中）');
+    }
+
     if (fSkills.includes('shield_bash') && stats.shield_key) {
       const sh = stats.equipment[stats.shield_key];
       const dmg = 14 + sh.power;
@@ -114,7 +125,29 @@
     if (stats.shield_key) {
       const sh = stats.equipment[stats.shield_key];
       const block = sh.power + stats.guard;
-      lines.push('盾防御（目標値7）：軽減' + block + '（両手武器は半減' + Math.floor(block / 2) + '／盾耐久' + sh.durability + '）');
+      const purgeNote = stats.shield_key === 'gatling_shield' ? '／携行中回避-1・1APパージまたは破壊で回避-1解除＆機関砲使用不可' : '';
+      lines.push('盾防御（目標値7）：軽減' + block + '（両手武器は半減' + Math.floor(block / 2) + '／盾耐久' + sh.durability + purgeNote + '）');
+    }
+    if (stats.power_initial > 0) {
+      const pTags = [];
+      if (stats.equipment.phase_shift) pTags.push('PS装甲(物理-6・被弾/ラウンド末-1)');
+      if (stats.equipment.trans_phase) pTags.push('トランスフェイズ(物理-6・被弾時のみ-1)');
+      if (stats.equipment.femtech_armor) pTags.push('フェムテク(ビーム-6・被弾/ラウンド末-1)');
+      if (stats.equipment.geschmeidig_panzer) pTags.push('パンツァー(対ビーム射撃回避+3・自ビーム射撃遮蔽無視・被標的/ラウンド末-1)');
+      lines.push('【共有電力 ' + stats.power_initial + '】' + pTags.join(' ／ '));
+    }
+    if (stats.equipment.beam_coat_armor) {
+      lines.push('【耐ビームコーティング外装】塗膜3（ビーム被弾時軽減-4＆塗膜-1）');
+    }
+    if (stats.equipment.gund_control) {
+      lines.push('【GUNDフォーマット】パーメットスコア0〜5（起動X AP・負荷+X・全武器+スコア・ラウンド末HP-スコア［戦闘不能あり］・再出撃後も維持）');
+    }
+    if (stats.equipment.gn_drive) {
+      const gnCount = (stats.feature_counts && stats.feature_counts.gn_drive) || 1;
+      lines.push('【トランザム（GNドライヴ' + gnCount + '基）】1試合1回・負荷+' + gnCount + '・即座AP+' + (4 + 2 * gnCount) + '・次ラウンドAP+' + (2 + 2 * gnCount));
+    }
+    if (stats.equipment.crawler) {
+      lines.push('【キャタピラ走行】荒地進入時の追加APなし');
     }
     if (fSkills.includes('observe')) {
       const bonusRange = fSkills.includes('tactical_eye') ? 1 : 0;
@@ -124,10 +157,10 @@
     }
     if (fSkills.includes('cover_ally')) {
       const reach = Math.max(1, stats.rescue);
-      lines.push('【かばう】反応AP0・1R1回・救援距離' + reach + 'ヘクス');
+      lines.push('【かばう】反応AP0・1ラウンド1回・救援距離' + reach + 'ヘクス');
     }
     if (fSkills.includes('rapid_reentry')) {
-      lines.push('【戦線急行】R1および再出撃Rの初回移動AP-3（最低1・荒地無視）');
+      lines.push('【戦線急行】ラウンド1および再出撃ラウンドの初回移動AP-3（最低1・荒地無視）');
     }
     if (opts && opts.spiritsNote) {
       lines.push('【チーム切り札メモ】' + opts.spiritsNote);
@@ -143,11 +176,10 @@
     lines.push('2d6+' + w + ' 【ミドル判定：工作】目標9');
     lines.push('2d6+' + p + ' 【ミドル判定：塗装】目標9');
     lines.push('2d6+' + i + ' 【ミドル判定：発想】目標9');
-    if (bSkills.includes('careful_maintenance')) {
-      lines.push('2d6+1 【セッション末・破損判定（整備上手+1）】2全損(5IAP) / 3=3 / 4-5=2 / 6-7=1 / 8-12無傷');
-    } else {
-      lines.push('2d6 【セッション末・破損判定】2全損(5IAP) / 3=3 / 4-5=2 / 6-7=1 / 8-12無傷');
-    }
+    const maintMod = bSkills.includes('careful_maintenance') ? '+1' : '';
+    const endurNote = fSkills.includes('endurance') ? '・我慢強い:負荷-1' : '';
+    const maintLabel = bSkills.includes('careful_maintenance') ? '整備上手+1' + endurNote : (endurNote ? '我慢強い:負荷-1' : '通常');
+    lines.push('2d6' + maintMod + ' 【セッション末・破損判定（' + maintLabel + '／全6部位に-機体負荷）】2以下全損(5IAP) / 3=3 / 4-5=2 / 6-7=1 / 8以上無傷');
     lines.push('1d6 【セッション末・成長判定】1反応 2技量 3戦術 4工作 5塗装 6発想（＋反対側から自由1）');
 
     return lines.join('\n');
