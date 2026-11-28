@@ -46,7 +46,7 @@
 
   async function init() {
     try {
-      const resp = await fetch('./data/site_data.json');
+      const resp = await fetch('./data/site_data.json', { cache: 'no-cache' });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       state.data = await resp.json();
     } catch (err) {
@@ -136,6 +136,37 @@
     pushSheet({ kind: 'equip', id: equipId });
   }
 
+  function formatSkillReqBadges(s) {
+    const statJa = {
+      reaction: '反応', skill: '技量', tactics: '戦術',
+      work: '工作', paint: '塗装', idea: '発想',
+      evade: '回避', melee: '格闘', shoot: '射撃',
+      armor: '装甲', guard: '盾防御', command: '指揮', rescue: '救援',
+      capacity: '機能容量', custom: 'カスタム点',
+    };
+    const out = [];
+    if (s.requires && typeof s.requires === 'object') {
+      for (const [k, v] of Object.entries(s.requires)) {
+        out.push('<span class="badge badge-indigo">条件: ' + esc(statJa[k] || k) + v + '以上</span>');
+      }
+    }
+    if (s.requires_skill) {
+      const ref = (state.data.fighter_skills || {})[s.requires_skill] || (state.data.builder_skills || {})[s.requires_skill];
+      out.push('<span class="badge badge-indigo">前提: 《' + esc(ref ? ref.name : s.requires_skill) + '》</span>');
+    }
+    return out.join('');
+  }
+
+  function renderFeatureSpecHtml(e) {
+    if (Array.isArray(e.spec) && e.spec.length) {
+      const clsMap = { '常時': 'blue', '起動': 'red', '切替': 'amber', '反応': 'indigo', '効果': 'green', '条件': 'slate', '消費': 'amber', '代償': 'red', '制限': 'slate' };
+      return '<dl class="feat-spec">' + e.spec.map((row) =>
+        '<div class="feat-spec-row"><dt class="feat-tag feat-tag-' + (clsMap[row.label] || 'slate') + '">' + esc(row.label) + '</dt><dd>' + esc(row.text) + '</dd></div>'
+      ).join('') + '</dl>';
+    }
+    return e.effect ? '<div class="enc-card-sub mt-sm">' + esc(e.effect) + '</div>' : '';
+  }
+
   function equipBadgesHtml(e) {
     const kindJa = { shooting: '射撃', melee: '格闘', shield: '盾', feature: '機能' };
     const badges = ['<span class="badge">' + (kindJa[e.kind] || e.kind) + '</span>'];
@@ -143,13 +174,17 @@
       badges.push('<span class="badge ' + (e.attribute === 'beam' ? 'badge-blue' : 'badge-amber') + '">' +
         (e.attribute === 'beam' ? 'ビーム' : '実弾') + '</span>');
     }
-    badges.push('<span class="badge badge-mono">容量' + e.capacity + '</span>');
-    if (e.hands != null) badges.push('<span class="badge badge-mono">手' + e.hands + (e.hands >= 2 ? ' (盾半減)' : '') + '</span>');
+    if ((e.hands || 0) > 0) {
+      badges.push('<span class="badge badge-amber badge-mono">武器枠' + e.hands + (e.hands >= 2 ? ' (盾半減)' : '') + '</span>');
+    } else {
+      badges.push('<span class="badge badge-mono">機能容量' + e.capacity + '</span>');
+    }
     if (e.dice) {
       badges.push('<span class="badge badge-red badge-mono">🎲 ' + esc(e.dice.formula) + '（期待' + e.damage + '）</span>');
       badges.push('<span class="badge">' + esc(e.dice.category) + '</span>');
     }
     const tags = e.tags || [];
+    if (tags.includes('rack')) badges.push('<span class="badge badge-green">ラック付き（予備+1）</span>');
     if (tags.includes('spread')) badges.push('<span class="badge badge-red">散弾：相手装甲2倍</span>');
     if (tags.includes('remote') || tags.includes('psycommu') || tags.includes('gn_bit')) badges.push('<span class="badge badge-blue">遠隔：要《空間認識》</span>');
     if (tags.includes('rapid')) badges.push('<span class="badge badge-green">連射可</span>');
@@ -210,14 +245,15 @@
           const spTag = (eq.tags || []).includes('spread') ? ' <span class="badge badge-red">散弾2倍</span>' : '';
           spec = diceTxt + ' / 命中' + formatSigned(eq.accuracy || 0) + ' / 射程' + eq.minimum + '-' + eq.maximum + ' / ' + eq.ap + 'AP / ' + attrTxt + spTag;
         } else if (eq.kind === 'shield') {
-          spec = '盾軽減 <strong>' + eq.power + '</strong> / 盾耐久 <strong>' + eq.durability + '</strong> / 手' + eq.hands;
+          spec = '盾軽減 <strong>' + eq.power + '</strong> / 盾耐久 <strong>' + eq.durability + '</strong>' + ((eq.tags || []).includes('rack') ? ' / <span class="badge badge-green">ラック予備+1</span>' : '');
         } else {
           spec = esc(eq.effect || '特殊機能');
         }
+        const costTxt = (eq.hands || 0) > 0 ? ('武器枠' + eq.hands) : ('機能容' + eq.capacity);
         return '<tr class="clickable-row" data-inspect-equip="' + esc(id) + '">' +
           '<td><span class="badge">' + esc(where) + '</span></td>' +
           '<td><strong>' + esc(eq.name) + '</strong></td>' +
-          '<td class="badge-mono">容' + eq.capacity + '</td>' +
+          '<td class="badge-mono">' + costTxt + '</td>' +
           '<td>' + spec + '</td></tr>';
       }).join('');
 
@@ -236,7 +272,7 @@
         '<div class="sheet-section">' +
           '<h3>搭載武装・固定機能スペック（行クリックで詳細＆収録キット逆引き）</h3>' +
           (refEntries.length
-            ? '<table class="sheet-table"><thead><tr><th>区分</th><th>名称</th><th>容量</th><th>性能・ダメージダイス・効果</th></tr></thead><tbody>' + equipRows + '</tbody></table>'
+            ? '<table class="sheet-table"><thead><tr><th>区分</th><th>名称</th><th>枠／容量</th><th>性能・ダメージダイス・効果</th></tr></thead><tbody>' + equipRows + '</tbody></table>'
             : '<p class="muted">付属武装・固定機能なし</p>') +
         '</div>' +
         '<div class="sheet-section">' +
@@ -250,8 +286,11 @@
       $('#sheet-subtitle').textContent = '装備ID: ' + top.id;
 
       let specGrid = '';
+      const slotCost = (eq.hands || 0) > 0
+        ? ('武器枠' + eq.hands + (eq.hands >= 2 ? ' (盾半減)' : ''))
+        : ('機能容量' + eq.capacity);
       if (eq.kind === 'shooting' || eq.kind === 'melee') {
-        specGrid = '<table class="sheet-table"><thead><tr><th>ダメージダイス</th><th>期待値</th><th>分類</th><th>命中補正</th><th>射程</th><th>消費AP</th><th>容量</th><th>手数</th></tr></thead>' +
+        specGrid = '<table class="sheet-table"><thead><tr><th>ダメージダイス</th><th>期待値</th><th>分類</th><th>命中補正</th><th>射程</th><th>消費AP</th><th>装備枠</th></tr></thead>' +
           '<tbody><tr>' +
             '<td class="badge-mono"><strong>' + esc(eq.dice ? eq.dice.formula : eq.damage) + '</strong></td>' +
             '<td class="badge-mono">' + eq.damage + '</td>' +
@@ -259,12 +298,11 @@
             '<td class="badge-mono">' + formatSigned(eq.accuracy || 0) + '</td>' +
             '<td class="badge-mono">' + eq.minimum + '〜' + eq.maximum + '</td>' +
             '<td class="badge-mono">' + eq.ap + 'AP</td>' +
-            '<td class="badge-mono">' + eq.capacity + '</td>' +
-            '<td class="badge-mono">' + eq.hands + (eq.hands >= 2 ? ' (盾半減)' : '') + '</td>' +
+            '<td class="badge-mono">' + esc(slotCost) + '</td>' +
           '</tr></tbody></table>';
       } else if (eq.kind === 'shield') {
-        specGrid = '<table class="sheet-table"><thead><tr><th>盾軽減</th><th>盾耐久</th><th>容量</th><th>手数</th></tr></thead>' +
-          '<tbody><tr><td class="badge-mono"><strong>' + eq.power + '</strong></td><td class="badge-mono"><strong>' + eq.durability + '</strong></td><td class="badge-mono">' + eq.capacity + '</td><td class="badge-mono">' + eq.hands + '</td></tr></tbody></table>';
+        specGrid = '<table class="sheet-table"><thead><tr><th>盾軽減</th><th>盾耐久</th><th>装備枠</th></tr></thead>' +
+          '<tbody><tr><td class="badge-mono"><strong>' + eq.power + '</strong></td><td class="badge-mono"><strong>' + eq.durability + '</strong></td><td class="badge-mono">' + esc(slotCost) + '</td></tr></tbody></table>';
       }
 
       const sourceChips = sources.map((s) =>
@@ -275,7 +313,7 @@
       $('#sheet-body').innerHTML =
         '<div class="sheet-section"><div class="stat-pills">' + equipBadgesHtml(eq) + '</div></div>' +
         (specGrid ? '<div class="sheet-section"><h3>数値スペック</h3>' + specGrid + '</div>' : '') +
-        (eq.effect ? '<div class="sheet-section"><h3>効果・ルール</h3><p>' + esc(eq.effect) + '</p></div>' : '') +
+        (eq.spec || eq.effect ? '<div class="sheet-section"><h3>効果・ルール</h3>' + renderFeatureSpecHtml(eq) + '</div>' : '') +
         ((eq.tags || []).includes('spread') ? '<div class="sheet-section"><p class="status-banner err" style="margin:0;">散弾・拡散特性：威力が高い代わりに、防御側の対応装甲（PS装甲・ビーム防御補正を含む）を2倍で適用します（盾は1倍、出目12クリティカルは装甲無視）。</p></div>' : '') +
         '<div class="sheet-section"><h3>この装備が付属・内蔵されているキット（' + sources.length + '件・クリックでキット詳細）</h3><div class="ref-chips">' + sourceChips + '</div></div>';
     }
@@ -518,7 +556,7 @@
         } else if (e.kind === 'shield') {
           body = '<div class="enc-card-sub">盾軽減 ' + e.power + ' ／ 盾耐久 ' + e.durability + '</div>';
         }
-        if (e.effect) body += '<div class="enc-card-sub mt-sm">' + esc(e.effect) + '</div>';
+        if (e.spec || e.effect) body += renderFeatureSpecHtml(e);
         return '<div class="card card-interactive" data-inspect-equip="' + esc(eqId) + '">' +
           '<div class="enc-card-title">' + esc(e.name) + '</div>' +
           '<div class="stat-pills">' + equipBadgesHtml(e) + '</div>' +
@@ -545,6 +583,7 @@
             (s.type ? '<span class="badge">' + esc(s.type) + '</span>' : '') +
             (s.ap != null ? '<span class="badge badge-mono">AP: ' + esc(s.ap) + '</span>' : '') +
             (s.limit ? '<span class="badge badge-amber">' + esc(s.limit) + '</span>' : '') +
+            formatSkillReqBadges(s) +
           '</div>' +
           '<div class="enc-card-sub">' + esc(s.effect) + '</div>' +
         '</div>'
@@ -581,9 +620,9 @@
     state.wsRow = {
       pilot: {
         name: '新規パイロット',
-        fighter: [3, 3, 1],
-        builder: [2, 1, 1],
-        fighter_skills: ['charge', 'aimed_shot'],
+        fighter: [2, 2, 1],
+        builder: [1, 1, 1],
+        fighter_skills: ['aimed_shot'],
         builder_skills: bSkills,
         tools: [],
       },
@@ -778,6 +817,7 @@
           '<input type="checkbox" data-skill="' + side + ':' + esc(id) + '"' + (checked ? ' checked' : '') + '>' +
           '<div><strong>《' + esc(sk.name) + '》</strong> <span class="badge">Lv' + sk.level + '</span>' +
           (sk.type ? ' <span class="badge">' + esc(sk.type) + '</span>' : '') +
+          (formatSkillReqBadges(sk) ? ' ' + formatSkillReqBadges(sk) : '') +
           '<span class="skill-desc">' + esc(sk.effect) + '</span></div>' +
         '</label>';
       }).join('');
@@ -1103,7 +1143,7 @@
         }).join('') || '<div class="muted">武装未選択</div>';
 
       const sh = st.shield_key ? st.equipment[st.shield_key] : null;
-      const ovHp = (st.physical_overflow || 0) + (st.beam_overflow || 0) + (st.ap_overflow || 0) * 2;
+      const ovHp = (st.armor_overflow || 0) * 2;
       panel.innerHTML =
         '<div class="summary-kpi">' +
           '<div class="kpi-box"><div class="kpi-label">最大耐久 HP' + (ovHp ? ' (超過+' + ovHp + ')' : '') + '</div><div class="kpi-val">' + st.hp + '</div></div>' +
@@ -1116,7 +1156,7 @@
           '<span class="badge badge-mono">格闘 ' + st.melee + (st.melee_overflow ? ' (+' + st.melee_overflow + '威力)' : '') + '</span>' +
           '<span class="badge badge-mono">射撃 ' + st.shoot + (st.shoot_overflow ? ' (+' + st.shoot_overflow + '威力)' : '') + '</span>' +
           '<span class="badge badge-mono">盾防 ' + st.guard + (st.guard_overflow >= 2 ? ' (盾耐+' + Math.floor(st.guard_overflow / 2) + ')' : '') + '</span>' +
-          '<span class="badge badge-mono">指揮 ' + st.command + '</span>' +
+          '<span class="badge badge-mono">指揮 ' + st.command + (st.command >= 8 ? ' (オーラ+2)' : '') + '</span>' +
           '<span class="badge badge-mono">救援 ' + st.rescue + '</span>' +
         '</div>' +
         (sh ? '<div class="enc-card-sub mt-sm"><strong>盾：</strong>' + esc(sh.name) + '（軽減 ' + (sh.power + st.guard) + ' / 耐久 ' + sh.durability + ((sh.tags || []).includes('rack') ? ' / ラック予備+1' : '') + '）</div>' : '') +

@@ -119,11 +119,11 @@
     if (fSkills.includes('observe')) {
       const bonusRange = fSkills.includes('tactical_eye') ? 1 : 0;
       const sensorRange = stats.equipment.sensor ? 1 : 0;
-      const range = 1 + Math.floor(stats.command / 2) + sensorRange + bonusRange;
-      lines.push('【指揮支援】常時AP0・範囲' + range + 'ヘクス内の味方命中+2' + (stats.command >= 12 ? '・威力+2' : ''));
+      const range = stats.command + sensorRange + bonusRange;
+      lines.push('【指揮支援】常時AP0・範囲' + range + 'ヘクス内の味方命中+2' + (stats.command >= 8 ? '・威力+2' : ''));
     }
     if (fSkills.includes('cover_ally')) {
-      const reach = 1 + Math.floor(stats.rescue / 2);
+      const reach = Math.max(1, stats.rescue);
       lines.push('【かばう】反応AP0・1R1回・救援距離' + reach + 'ヘクス');
     }
     if (fSkills.includes('rapid_reentry')) {

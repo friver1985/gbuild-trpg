@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const STAT_CAP = 6;
+  const STAT_CAP = 8;
 
   function capSplit(raw, cap) {
     cap = cap == null ? STAT_CAP : cap;
@@ -20,7 +20,7 @@
   }
 
   function particleAp(paint) {
-    return Math.min(paint, STAT_CAP);
+    return 0;
   }
 
   function multistrikeRating(stat, cap) {
@@ -33,31 +33,31 @@
     const [w, p, i] = pilot.builder;
     const [evade, evade_overflow] = capSplit(r + s);
     const [melee, melee_overflow] = capSplit(r + t);
-    const [shoot, shoot_overflow] = capSplit(2 * t);
-    const [guard, guard_overflow] = capSplit(t + s);
-    const [physical, physical_overflow] = capSplit(w + p);
-    const [beam, beam_overflow] = capSplit(p + i);
-    const [ap, ap_overflow] = capSplit(p);
+    const [shoot, shoot_overflow] = capSplit(t + s);
+    const [armor, armor_overflow] = capSplit(w + p);
+    const [guard, guard_overflow] = capSplit(t + w);
     return {
       evade,
       melee,
       shoot,
       guard,
-      command: 2 * s,
-      rescue: 2 * r,
+      command: s + i,
+      rescue: r + p,
+      armor,
       evade_overflow,
       melee_overflow,
       shoot_overflow,
       guard_overflow,
-      hp: 2 * w + (physical_overflow + beam_overflow) + ap_overflow * 2,
-      ap,
-      physical,
-      beam,
-      physical_overflow,
-      beam_overflow,
-      ap_overflow,
+      armor_overflow,
+      hp: armor_overflow * 2,
+      ap: 0,
+      physical: armor,
+      beam: armor,
+      physical_overflow: armor_overflow,
+      beam_overflow: 0,
+      ap_overflow: 0,
       capacity: w + i,
-      custom: 2 * i,
+      custom: p + i,
     };
   }
 
@@ -188,13 +188,13 @@
     const bSum = pilot.builder[0] + pilot.builder[1] + pilot.builder[2];
     if (initial) {
       const sorted = [fSum, bSum].sort((a, b) => a - b);
-      if (sorted[0] !== 4 || sorted[1] !== 7) {
-        throw new Error('初期配分は7点／4点（現在 F' + fSum + ' / B' + bSum + '）');
+      if (sorted[0] !== 3 || sorted[1] !== 5) {
+        throw new Error('初期配分は5点／3点（現在 F' + fSum + ' / B' + bSum + '）');
       }
       for (const [arr, sum] of [[pilot.fighter, fSum], [pilot.builder, bSum]]) {
-        const cap = sum === 7 ? 4 : 3;
+        const cap = sum === 5 ? 3 : 2;
         if (Math.max.apply(null, arr) > cap) {
-          throw new Error('初期上限は得意側4、低い側3');
+          throw new Error('初期上限は得意側3、低い側2');
         }
       }
     }
@@ -423,7 +423,7 @@
 
     const stats = pilotStats(pilot, data.constants);
     const tool = toolBonuses(pilot.tools || [], data.constants.tools);
-    let capacity = 6 + SLOTS.reduce((acc, s) => acc + parts[s].capacity, 0) + stats.capacity + tool.capacity;
+    let capacity = 8 + SLOTS.reduce((acc, s) => acc + parts[s].capacity, 0) + stats.capacity + tool.capacity;
     if (bSkills.includes('mixing') && new Set(Object.values(buildParts)).size >= 3) capacity += 1;
 
     let used = 0;
@@ -602,10 +602,12 @@
       guard: stats.guard,
       command: stats.command,
       rescue: stats.rescue,
+      armor: stats.armor,
       evade_overflow: stats.evade_overflow,
       melee_overflow: stats.melee_overflow,
       shoot_overflow: stats.shoot_overflow,
       guard_overflow: stats.guard_overflow,
+      armor_overflow: stats.armor_overflow,
       physical_overflow: stats.physical_overflow,
       beam_overflow: stats.beam_overflow,
       ap_overflow: stats.ap_overflow,
