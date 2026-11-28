@@ -39,17 +39,22 @@
     for (const [key, eq] of weapons) {
       const isMelee = eq.kind === 'melee';
       const baseStat = isMelee ? stats.melee : stats.shoot;
+      const overflowDmg = isMelee ? (stats.melee_overflow || 0) : (stats.shoot_overflow || 0);
       const hitMod = baseStat + (eq.accuracy || 0);
       const attrJa = eq.attribute === 'beam' ? 'ビーム' : '実弾';
       const tags = eq.tags || [];
       const tagNotes = [];
+      if (overflowDmg > 0) tagNotes.push('超過威力+' + overflowDmg);
       if (tags.includes('spread')) tagNotes.push('散弾:相手装甲2倍');
       if (tags.includes('remote') || tags.includes('psycommu') || tags.includes('gn_bit')) tagNotes.push('遠隔:遮蔽無視');
       if (eq.hands >= 2) tagNotes.push('両手:盾軽減半減');
       if (tags.includes('snare')) tagNotes.push('拘束:次移動AP+2');
       if (tags.includes('one_shot')) tagNotes.push('1試合1回');
       const noteStr = tagNotes.length ? '・' + tagNotes.join('・') : '';
-      const formula = eq.dice ? eq.dice.formula : String(eq.damage);
+      const totalDmg = eq.damage + overflowDmg;
+      const formula = eq.dice
+        ? (eq.dice.count + 'd' + eq.dice.sides + ((totalDmg - eq.dice.mean) > 0 ? '+' + (totalDmg - eq.dice.mean) : (totalDmg - eq.dice.mean) < 0 ? String(totalDmg - eq.dice.mean) : ''))
+        : String(totalDmg);
       const cat = eq.dice ? eq.dice.category : '';
 
       lines.push(
@@ -85,11 +90,12 @@
         lines.push('2d6' + formatSigned(mMod) + ' 【' + eq.name + '・連続斬り】命中（' + Math.ceil(eq.ap * 1.5) + 'AP・2回）');
       }
       if (isMelee && fSkills.includes('power_strike')) {
+        const psTotal = eq.damage + overflowDmg + 6;
         const psFormula = eq.dice
-          ? (eq.dice.count + 'd' + eq.dice.sides + formatSigned((eq.damage + 6) - eq.dice.mean))
-          : String(eq.damage + 6);
+          ? (eq.dice.count + 'd' + eq.dice.sides + formatSigned(psTotal - eq.dice.mean))
+          : String(psTotal);
         lines.push('2d6' + formatSigned(hitMod) + ' 【' + eq.name + '・渾身の一撃】命中（' + (eq.ap + 2) + 'AP）');
-        lines.push(psFormula + ' 【' + eq.name + '・渾身の一撃】ダメージ（' + attrJa + '・威力+6）');
+        lines.push(psFormula + ' 【' + eq.name + '・渾身の一撃】ダメージ（' + attrJa + '・威力+6' + (overflowDmg ? '・超過+' + overflowDmg : '') + '）');
       }
     }
 
@@ -104,7 +110,7 @@
 
     lines.push('');
     lines.push('=== 防御・支援・システム ===');
-    lines.push('回避目標値：' + (7 + stats.evade) + '（遮蔽+2で' + (9 + stats.evade) + '）');
+    lines.push('回避目標値：' + (7 + stats.evade) + '（遮蔽+2で' + (9 + stats.evade) + (stats.evade_overflow ? '／かすり軽減-' + stats.evade_overflow : '') + '）');
     if (stats.shield_key) {
       const sh = stats.equipment[stats.shield_key];
       const block = sh.power + stats.guard;
@@ -113,11 +119,11 @@
     if (fSkills.includes('observe')) {
       const bonusRange = fSkills.includes('tactical_eye') ? 1 : 0;
       const sensorRange = stats.equipment.sensor ? 1 : 0;
-      const range = 1 + stats.command + sensorRange + bonusRange;
-      lines.push('【指揮支援】常時AP0・範囲' + range + 'ヘクス内の味方命中+2' + (stats.command >= 6 ? '・威力+2' : ''));
+      const range = 1 + Math.floor(stats.command / 2) + sensorRange + bonusRange;
+      lines.push('【指揮支援】常時AP0・範囲' + range + 'ヘクス内の味方命中+2' + (stats.command >= 12 ? '・威力+2' : ''));
     }
     if (fSkills.includes('cover_ally')) {
-      const reach = 1 + stats.rescue;
+      const reach = 1 + Math.floor(stats.rescue / 2);
       lines.push('【かばう】反応AP0・1R1回・救援距離' + reach + 'ヘクス');
     }
     if (fSkills.includes('rapid_reentry')) {
@@ -138,9 +144,9 @@
     lines.push('2d6+' + p + ' 【ミドル判定：塗装】目標9');
     lines.push('2d6+' + i + ' 【ミドル判定：発想】目標9');
     if (bSkills.includes('careful_maintenance')) {
-      lines.push('2d6+1 【セッション末・破損判定（整備上手+1）】2全損 / 3=3 / 4-5=2 / 6-7=1 / 8-12無傷');
+      lines.push('2d6+1 【セッション末・破損判定（整備上手+1）】2全損(5IAP) / 3=3 / 4-5=2 / 6-7=1 / 8-12無傷');
     } else {
-      lines.push('2d6 【セッション末・破損判定】2全損 / 3=3 / 4-5=2 / 6-7=1 / 8-12無傷');
+      lines.push('2d6 【セッション末・破損判定】2全損(5IAP) / 3=3 / 4-5=2 / 6-7=1 / 8-12無傷');
     }
     lines.push('2d6 【セッション末・成長判定】1反応 2技量 3戦術 4工作 5塗装 6発想');
 

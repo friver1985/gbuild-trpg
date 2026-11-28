@@ -8,12 +8,19 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  const STAT_CAP = 6;
+
+  function capSplit(raw, cap) {
+    cap = cap == null ? STAT_CAP : cap;
+    return raw > cap ? [cap, raw - cap] : [raw, 0];
+  }
+
   function combatRating(raw) {
-    return Math.floor((raw + 1) / 2);
+    return Math.min(raw, STAT_CAP);
   }
 
   function particleAp(paint) {
-    return Math.floor(paint / 2);
+    return Math.min(paint, STAT_CAP);
   }
 
   function multistrikeRating(stat, cap) {
@@ -22,21 +29,33 @@
   }
 
   function pilotStats(pilot, constants) {
-    const knee = constants ? constants.combat_knee : 8;
-    const step = constants ? constants.combat_step : 3;
     const [r, t, s] = pilot.fighter;
     const [w, p, i] = pilot.builder;
+    const [evade, evade_overflow] = capSplit(r + s);
+    const [melee, melee_overflow] = capSplit(r + t);
+    const [shoot, shoot_overflow] = capSplit(2 * t);
+    const [guard, guard_overflow] = capSplit(t + s);
+    const [physical, physical_overflow] = capSplit(w + p);
+    const [beam, beam_overflow] = capSplit(p + i);
+    const [ap, ap_overflow] = capSplit(p);
     return {
-      evade: combatRating(r + s, knee, step),
-      melee: combatRating(r + t, knee, step),
-      shoot: combatRating(2 * t, knee, step),
-      guard: combatRating(t + s, knee, step),
-      command: combatRating(2 * s, knee, step),
-      rescue: combatRating(2 * r, knee, step),
-      hp: 2 * w,
-      ap: particleAp(p),
-      physical: Math.floor((w + p) / 3),
-      beam: Math.floor((p + i) / 3),
+      evade,
+      melee,
+      shoot,
+      guard,
+      command: 2 * s,
+      rescue: 2 * r,
+      evade_overflow,
+      melee_overflow,
+      shoot_overflow,
+      guard_overflow,
+      hp: 2 * w + (physical_overflow + beam_overflow) + ap_overflow * 2,
+      ap,
+      physical,
+      beam,
+      physical_overflow,
+      beam_overflow,
+      ap_overflow,
       capacity: w + i,
       custom: 2 * i,
     };
@@ -399,16 +418,18 @@
       if (EQUIPMENT[k].kind === 'shield') shieldCount += cnt;
       if (cnt > 1 && EQUIPMENT[k].kind === 'feature') throw new Error('同じ機能の重複は不可: ' + EQUIPMENT[k].name);
     }
-    if (shieldCount > 1) throw new Error('試作版は使用可能な盾1枚まで');
+    const shieldLimit = active.subarm_mount ? 2 : 1;
+    if (shieldCount > shieldLimit) throw new Error('使用可能な盾は' + shieldLimit + '枚まで');
 
     const stats = pilotStats(pilot, data.constants);
     const tool = toolBonuses(pilot.tools || [], data.constants.tools);
-    let capacity = SLOTS.reduce((acc, s) => acc + parts[s].capacity, 0) + stats.capacity + tool.capacity;
+    let capacity = 6 + SLOTS.reduce((acc, s) => acc + parts[s].capacity, 0) + stats.capacity + tool.capacity;
     if (bSkills.includes('mixing') && new Set(Object.values(buildParts)).size >= 3) capacity += 1;
-    if (active.weapon_container) capacity += 2;
 
     let used = 0;
-    for (const [k, cnt] of Object.entries(active)) used += EQUIPMENT[k].capacity * cnt;
+    for (const [k, cnt] of Object.entries(active)) {
+      if ((EQUIPMENT[k].hands || 0) === 0) used += EQUIPMENT[k].capacity * cnt;
+    }
     let transplantExtra = 0;
     for (const feat of transplantKeys) {
       if (active[feat]) transplantExtra += active[feat];
@@ -424,7 +445,19 @@
       }
     }
     used += transplantExtra;
-    if (used > capacity) throw new Error('容量超過 ' + used + '/' + capacity);
+    if (used > capacity) throw new Error('機能容量超過 ' + used + '/' + capacity);
+
+    const handSlots = 2 + (active.subarm_mount ? 1 : 0);
+    const hasRack = (parts.backpack.functions || []).includes('weapon_rack') || !!active.weapon_rack;
+    const rackShields = activeKeys.filter((k) => (EQUIPMENT[k].tags || []).includes('rack')).length;
+    const reserveSlots = (hasRack ? 1 : 0) + (active.weapon_container ? 2 : 0) + rackShields;
+    let usedHands = 0;
+    for (const [k, cnt] of Object.entries(active)) {
+      if ((EQUIPMENT[k].hands || 0) > 0) usedHands += EQUIPMENT[k].hands * cnt;
+    }
+    if (usedHands > handSlots + reserveSlots) {
+      throw new Error('武器スロット超過 ' + usedHands + '/' + (handSlots + reserveSlots) + '（手持ち' + handSlots + '＋予備' + reserveSlots + '）');
+    }
 
     let hp = SLOTS.reduce((acc, s) => acc + parts[s].hp, 0) + stats.hp + tool.hp;
     let ap = parts.backpack.ap + stats.ap;
@@ -499,12 +532,24 @@
     }
     if (hp < 1 || ap < 1) throw new Error('機体耐久・APが不足');
 
-    const shieldKey = activeKeys.find((k) => equipment[k].kind === 'shield') || null;
+    const shieldKeys = activeKeys.filter((k) => equipment[k].kind === 'shield');
+    const shieldKey = shieldKeys.length
+      ? shieldKeys.slice().sort((a, b) => (equipment[b].power - equipment[a].power) || (equipment[a].hands - equipment[b].hands))[0]
+      : null;
     if ((equipment.spare_pack || equipment.absorber) && !shieldKey) {
       throw new Error('盾用機構には使用可能な盾が必要');
     }
-    if (shieldKey && bSkills.includes('shield_craft')) {
-      equipment[shieldKey].durability += 1;
+    if (shieldKey) {
+      if (shieldKeys.length > 1 || active[shieldKey] > 1) {
+        equipment[shieldKey].durability = shieldKeys.reduce((acc, k) => acc + equipment[k].durability * active[k], 0);
+        equipment[shieldKey].hands = Math.min.apply(null, shieldKeys.map((k) => equipment[k].hands));
+      }
+      if (bSkills.includes('shield_craft')) {
+        equipment[shieldKey].durability += 1;
+      }
+      if (stats.guard_overflow >= 2) {
+        equipment[shieldKey].durability += Math.floor(stats.guard_overflow / 2);
+      }
     }
 
     // Recompute dice formulas after custom / photon_battery damage adjustments
@@ -541,6 +586,9 @@
       beam,
       capacity,
       used_capacity: used,
+      hand_slots: handSlots,
+      reserve_slots: reserveSlots,
+      used_hands: usedHands,
       custom_budget: budget,
       custom_spent: spent - dedicatedSpent,
       equipment,
@@ -554,6 +602,13 @@
       guard: stats.guard,
       command: stats.command,
       rescue: stats.rescue,
+      evade_overflow: stats.evade_overflow,
+      melee_overflow: stats.melee_overflow,
+      shoot_overflow: stats.shoot_overflow,
+      guard_overflow: stats.guard_overflow,
+      physical_overflow: stats.physical_overflow,
+      beam_overflow: stats.beam_overflow,
+      ap_overflow: stats.ap_overflow,
       budgetInfo,
       inventory,
     };

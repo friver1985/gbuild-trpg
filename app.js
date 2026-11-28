@@ -9,6 +9,8 @@
     activeEnc: 'kits',
     encQuery: '',
     encWork: '',
+    encHpRank: '',
+    encArmorRank: '',
     encKind: '',
     encAttr: '',
     encDiceCat: '',
@@ -55,8 +57,7 @@
     const m = state.data.meta;
     $('#meta-summary').textContent =
       '全' + m.works_count + '作品・' + m.kits_count + 'キット・' + m.equipment_count +
-      '装備・' + m.skills_count + 'スキル（F' + m.fighter_skills_count + '/B' + m.builder_skills_count +
-      '）・切り札' + m.spirits_count + '種（更新: ' + m.generated_at + '）';
+      '装備・' + m.skills_count + 'スキル・切り札' + m.spirits_count + '種（更新: ' + m.generated_at + '）';
 
     setupNavigation();
     setupDetailSheet();
@@ -173,7 +174,7 @@
       const k = state.data.kits[top.id];
       const t = k.totals;
       $('#sheet-title').textContent = k.name;
-      $('#sheet-subtitle').textContent = k.work + ' ／ ' + k.price.toLocaleString() + '円';
+      $('#sheet-subtitle').textContent = k.work + ' ／ ' + k.price.toLocaleString() + '円 ／ 耐久' + (k.hp_rank || 'C') + '・装甲' + (k.armor_rank || 'C');
 
       // Collect all referenced equipment (bundled items + fixed part functions) with full specs!
       const refEntries = [];
@@ -399,8 +400,20 @@
       const workOpts = ['<option value="">すべての作品（' + state.data.works.length + '）</option>']
         .concat(state.data.works.map((w) => '<option value="' + esc(w) + '"' + (state.encWork === w ? ' selected' : '') + '>' + esc(w) + '</option>'))
         .join('');
-      el.innerHTML = '<select id="f-work">' + workOpts + '</select>';
+      const ranks = ['A', 'B', 'C', 'D', 'E', 'F'];
+      const hpOpts = ['<option value="">耐久ランク：すべて</option>']
+        .concat(ranks.map((r) => '<option value="' + r + '"' + (state.encHpRank === r ? ' selected' : '') + '>耐久 ' + r + '</option>'))
+        .join('');
+      const armorOpts = ['<option value="">装甲ランク：すべて</option>']
+        .concat(ranks.map((r) => '<option value="' + r + '"' + (state.encArmorRank === r ? ' selected' : '') + '>装甲 ' + r + '</option>'))
+        .join('');
+      el.innerHTML =
+        '<select id="f-work">' + workOpts + '</select>' +
+        '<select id="f-hp-rank">' + hpOpts + '</select>' +
+        '<select id="f-armor-rank">' + armorOpts + '</select>';
       $('#f-work').addEventListener('change', (e) => { state.encWork = e.target.value; renderEncResults(); });
+      $('#f-hp-rank').addEventListener('change', (e) => { state.encHpRank = e.target.value; renderEncResults(); });
+      $('#f-armor-rank').addEventListener('change', (e) => { state.encArmorRank = e.target.value; renderEncResults(); });
     } else if (state.activeEnc === 'equipment') {
       const cats = state.data.constants.dice_categories
         .map((c) => '<option value="' + esc(c.name) + '"' + (state.encDiceCat === c.name ? ' selected' : '') + '>' + esc(c.name) + ' (' + c.count + 'd' + c.sides + ')</option>')
@@ -416,7 +429,7 @@
       $('#f-dice').addEventListener('change', (e) => { state.encDiceCat = e.target.value; renderEncResults(); });
     } else if (state.activeEnc === 'skills') {
       el.innerHTML =
-        '<select id="f-side"><option value="">F / B すべて</option><option value="F">ファイター (F)</option><option value="B">ビルダー (B)</option></select>' +
+        '<select id="f-side"><option value="">すべて</option><option value="F">ファイター</option><option value="B">ビルダー</option></select>' +
         '<select id="f-lv"><option value="">すべてのLv</option><option value="3">Lv3</option><option value="6">Lv6</option><option value="9">Lv9</option></select>';
       $('#f-side').value = state.encSkillSide;
       $('#f-lv').value = state.encSkillLv;
@@ -451,8 +464,10 @@
     if (state.activeEnc === 'kits') {
       const kits = Object.values(state.data.kits).filter((k) => {
         if (state.encWork && k.work !== state.encWork) return false;
+        if (state.encHpRank && k.hp_rank !== state.encHpRank) return false;
+        if (state.encArmorRank && k.armor_rank !== state.encArmorRank) return false;
         if (!q) return true;
-        const hay = [k.id, k.name, k.work, ...k.items.map((i) => eqMap[i] ? eqMap[i].name : i),
+        const hay = [k.id, k.name, k.work, '耐久' + k.hp_rank, '装甲' + k.armor_rank, ...k.items.map((i) => eqMap[i] ? eqMap[i].name : i),
           ...slots.flatMap((s) => k.parts[s].functions.map((f) => eqMap[f] ? eqMap[f].name : f))].join(' ').toLowerCase();
         return hay.includes(q);
       });
@@ -468,10 +483,11 @@
           '<div class="enc-card-top"><div><div class="enc-card-title">' + esc(k.name) + '</div><div class="enc-card-sub">' + esc(k.work) + '</div></div>' +
           '<div class="price-tag">' + k.price.toLocaleString() + '円</div></div>' +
           '<div class="stat-pills">' +
-            '<span class="badge badge-mono">HP ' + t.hp + '</span>' +
+            '<span class="badge badge-blue badge-mono">耐久' + esc(k.hp_rank || 'C') + ' (' + t.hp + ')</span>' +
+            '<span class="badge badge-indigo badge-mono">装甲' + esc(k.armor_rank || 'C') + ' (物' + t.physical + '/ビ' + t.beam + ')</span>' +
             '<span class="badge badge-mono">AP ' + t.ap + '</span>' +
-            '<span class="badge badge-mono">物' + t.physical + ' / ビ' + t.beam + '</span>' +
-            '<span class="badge badge-mono">容量 ' + t.capacity + '</span>' +
+            ((k.parts.backpack.functions || []).includes('weapon_container') ? '<span class="badge badge-green">予備枠+2</span>' : (k.parts.backpack.functions || []).includes('weapon_rack') ? '<span class="badge badge-green">予備枠+1</span>' : '') +
+            ((k.parts.backpack.functions || []).includes('subarm_mount') ? '<span class="badge badge-amber">武器枠+1/盾2</span>' : '') +
           '</div>' +
           (itemChips ? '<div class="enc-card-sub">付属武装・装備</div><div class="ref-chips">' + itemChips + '</div>' : '') +
           (fixedChips ? '<div class="enc-card-sub mt-sm">固定機能・武装</div><div class="ref-chips">' + fixedChips + '</div>' : '') +
@@ -524,7 +540,7 @@
       out.innerHTML = allSkills.map((s) =>
         '<div class="card">' +
           '<div class="enc-card-top"><div class="enc-card-title">《' + esc(s.name) + '》</div>' +
-          '<span class="badge ' + (s.side === 'F' ? 'badge-blue' : 'badge-green') + '">' + s.side + ' Lv' + s.level + '</span></div>' +
+          '<span class="badge ' + (s.side === 'F' ? 'badge-blue' : 'badge-green') + '">' + (s.side === 'F' ? 'ファイター' : 'ビルダー') + ' Lv' + s.level + '</span></div>' +
           '<div class="stat-pills">' +
             (s.type ? '<span class="badge">' + esc(s.type) + '</span>' : '') +
             (s.ap != null ? '<span class="badge badge-mono">AP: ' + esc(s.ap) + '</span>' : '') +
@@ -536,7 +552,7 @@
     } else {
       const spCards = Object.entries(state.data.constants.spirit_commands).map(([, sp]) =>
         '<div class="card">' +
-          '<div class="enc-card-top"><div class="enc-card-title">切り札《' + esc(sp.name) + '》</div><span class="badge badge-red">AP 0</span></div>' +
+          '<div class="enc-card-top"><div class="enc-card-title">〔切り札〕〔' + esc(sp.name) + '〕</div><span class="badge badge-red">AP 0</span></div>' +
           '<div class="stat-pills"><span class="badge badge-amber">' + esc(sp.timing) + '</span></div>' +
           '<div class="enc-card-sub">' + esc(sp.effect) + '</div>' +
         '</div>'
@@ -959,12 +975,15 @@
       return '<div class="equip-item' + (on ? ' checked' : '') + '">' +
         '<label class="equip-item-main">' +
           '<input type="checkbox" data-eq="' + esc(k) + '"' + (on ? ' checked' : '') + '>' +
-          '<div><strong>' + esc(eq.name) + '</strong> <span class="badge badge-mono">容' + eq.capacity + '</span>' +
+          '<div><strong>' + esc(eq.name) + '</strong> ' +
+          ((eq.hands || 0) > 0
+            ? '<span class="badge badge-amber badge-mono">武器枠' + eq.hands + '</span>'
+            : '<span class="badge badge-mono">機能容' + eq.capacity + '</span>') +
           (diceStr ? ' <span class="badge badge-red badge-mono">' + esc(diceStr) + '</span>' : '') +
           (eq.ability_slot ? ' <span class="badge badge-indigo">' + esc(state.data.constants.ability_slots[eq.ability_slot].name) + '</span>' : '') +
           '<div class="enc-card-sub">' + (eq.kind === 'shooting' || eq.kind === 'melee'
             ? '期待' + eq.damage + ' / 命中' + formatSigned(eq.accuracy || 0) + ' / 射程' + eq.minimum + '-' + eq.maximum + ' / ' + eq.ap + 'AP'
-            : eq.kind === 'shield' ? '軽減' + eq.power + ' / 耐久' + eq.durability : esc(eq.effect || '')) +
+            : eq.kind === 'shield' ? '軽減' + eq.power + ' / 耐久' + eq.durability + ((eq.tags || []).includes('rack') ? ' / ラック付き（予備+1）' : '') : esc(eq.effect || '')) +
           '</div></div>' +
         '</label>' +
         '<button type="button" class="info-btn" data-inspect-equip="' + esc(k) + '" title="装備詳細を見る">i</button>' +
@@ -1060,39 +1079,47 @@
         budgetTxt = ' ／ 初期資金 ' + st.budgetInfo.totalCost.toLocaleString() + '円 / ' + st.budgetInfo.funds.toLocaleString() +
           '円（残 ' + st.budgetInfo.remaining.toLocaleString() + '円）';
       }
-      banner.textContent = '✓ ルール適合・出撃可能 — 容量 ' + st.used_capacity + '/' + st.capacity +
+      banner.textContent = '✓ ルール適合・出撃可能 — 武器枠 ' + st.used_hands + '/' + (st.hand_slots + st.reserve_slots) +
+        '（手' + st.hand_slots + '＋予備' + st.reserve_slots + '） ／ 機能容量 ' + st.used_capacity + '/' + st.capacity +
         ' ／ カスタム ' + st.custom_spent + '/' + st.custom_budget + budgetTxt;
-      $('#ws-cap-badge').textContent = '容量 ' + st.used_capacity + ' / ' + st.capacity;
+      $('#ws-cap-badge').textContent = '武器枠 ' + st.used_hands + '/' + (st.hand_slots + st.reserve_slots) + ' ・ 機能容 ' + st.used_capacity + '/' + st.capacity;
       $('#ws-custom-badge').textContent = 'カスタム ' + st.custom_spent + ' / ' + st.custom_budget;
 
       const weaponsHtml = Object.values(st.equipment)
         .filter((e) => e.kind === 'shooting' || e.kind === 'melee')
         .map((e) => {
-          const hitMod = (e.kind === 'melee' ? st.melee : st.shoot) + (e.accuracy || 0);
+          const isMelee = e.kind === 'melee';
+          const hitMod = (isMelee ? st.melee : st.shoot) + (e.accuracy || 0);
+          const ovDmg = isMelee ? (st.melee_overflow || 0) : (st.shoot_overflow || 0);
+          const totalDmg = e.damage + ovDmg;
+          const formulaStr = e.dice
+            ? (e.dice.count + 'd' + e.dice.sides + ((totalDmg - e.dice.mean) > 0 ? '+' + (totalDmg - e.dice.mean) : (totalDmg - e.dice.mean) < 0 ? String(totalDmg - e.dice.mean) : ''))
+            : String(totalDmg);
           return '<div class="weapon-preview"><strong>' + esc(e.name) + '</strong><br>' +
-            '命中 <code>2d6' + formatSigned(hitMod) + '</code> ／ ダメージ <code>' + esc(e.dice ? e.dice.formula : e.damage) + '</code>（期待' + e.damage + '）<br>' +
+            '命中 <code>2d6' + formatSigned(hitMod) + '</code> ／ ダメージ <code>' + esc(formulaStr) + '</code>（期待' + totalDmg + (ovDmg ? '・超過+' + ovDmg : '') + '）<br>' +
             '射程 ' + e.minimum + '〜' + e.maximum + ' ／ ' + e.ap + 'AP' +
             ((e.tags || []).includes('spread') ? ' ／ <strong style="color:#c92a2a">散弾:装甲2倍</strong>' : '') +
             '</div>';
         }).join('') || '<div class="muted">武装未選択</div>';
 
       const sh = st.shield_key ? st.equipment[st.shield_key] : null;
+      const ovHp = (st.physical_overflow || 0) + (st.beam_overflow || 0) + (st.ap_overflow || 0) * 2;
       panel.innerHTML =
         '<div class="summary-kpi">' +
-          '<div class="kpi-box"><div class="kpi-label">最大耐久 HP</div><div class="kpi-val">' + st.hp + '</div></div>' +
+          '<div class="kpi-box"><div class="kpi-label">最大耐久 HP' + (ovHp ? ' (超過+' + ovHp + ')' : '') + '</div><div class="kpi-val">' + st.hp + '</div></div>' +
           '<div class="kpi-box"><div class="kpi-label">初期 AP</div><div class="kpi-val">' + st.ap + '</div></div>' +
           '<div class="kpi-box"><div class="kpi-label">実弾 / ビーム装甲</div><div class="kpi-val">' + st.physical + ' / ' + st.beam + '</div></div>' +
-          '<div class="kpi-box"><div class="kpi-label">容量 / カスタム</div><div class="kpi-val">' + st.used_capacity + '/' + st.capacity + ' ・ ' + st.custom_spent + '/' + st.custom_budget + '</div></div>' +
+          '<div class="kpi-box"><div class="kpi-label">武器枠 / 機能容 / カスタム</div><div class="kpi-val">' + st.used_hands + '/' + (st.hand_slots + st.reserve_slots) + ' ・ ' + st.used_capacity + '/' + st.capacity + ' ・ ' + st.custom_spent + '/' + st.custom_budget + '</div></div>' +
         '</div>' +
         '<div class="stat-pills">' +
-          '<span class="badge badge-mono">回避 ' + st.evade + ' (目標' + (7 + st.evade) + ')</span>' +
-          '<span class="badge badge-mono">格闘 ' + st.melee + '</span>' +
-          '<span class="badge badge-mono">射撃 ' + st.shoot + '</span>' +
-          '<span class="badge badge-mono">盾防 ' + st.guard + '</span>' +
+          '<span class="badge badge-mono">回避 ' + st.evade + ' (目標' + (7 + st.evade) + (st.evade_overflow ? '・かすり-' + st.evade_overflow : '') + ')</span>' +
+          '<span class="badge badge-mono">格闘 ' + st.melee + (st.melee_overflow ? ' (+' + st.melee_overflow + '威力)' : '') + '</span>' +
+          '<span class="badge badge-mono">射撃 ' + st.shoot + (st.shoot_overflow ? ' (+' + st.shoot_overflow + '威力)' : '') + '</span>' +
+          '<span class="badge badge-mono">盾防 ' + st.guard + (st.guard_overflow >= 2 ? ' (盾耐+' + Math.floor(st.guard_overflow / 2) + ')' : '') + '</span>' +
           '<span class="badge badge-mono">指揮 ' + st.command + '</span>' +
           '<span class="badge badge-mono">救援 ' + st.rescue + '</span>' +
         '</div>' +
-        (sh ? '<div class="enc-card-sub mt-sm"><strong>盾：</strong>' + esc(sh.name) + '（軽減 ' + (sh.power + st.guard) + ' / 耐久 ' + sh.durability + '）</div>' : '') +
+        (sh ? '<div class="enc-card-sub mt-sm"><strong>盾：</strong>' + esc(sh.name) + '（軽減 ' + (sh.power + st.guard) + ' / 耐久 ' + sh.durability + ((sh.tags || []).includes('rack') ? ' / ラック予備+1' : '') + '）</div>' : '') +
         '<div class="sub-heading mt-md"><span>搭載武装とダメージダイス</span></div>' +
         '<div class="summary-list">' + weaponsHtml + '</div>';
     } catch (err) {

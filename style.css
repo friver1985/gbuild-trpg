@@ -291,7 +291,15 @@ body {
 .markdown-body table { border-collapse: collapse; width: 100%; font-size: 0.89rem; }
 .markdown-body th, .markdown-body td { border-bottom: 1px solid var(--hairline); padding: 9px 12px; }
 .markdown-body th { background: var(--surface-secondary); color: var(--ink-secondary); font-weight: 600; font-size: 0.82rem; }
-.markdown-body tr:last-child td { border-bottom: none; }
+.markdown-body tr:last-child td,
+.markdown-body td.merged-last { border-bottom: none; }
+.markdown-body td.merged-group {
+  vertical-align: middle;
+  font-weight: 700;
+  background: var(--surface-secondary);
+  border-right: 1px solid var(--hairline);
+  white-space: nowrap;
+}
 .markdown-body .internal-link { color: var(--blue); font-weight: 600; text-decoration: none; cursor: pointer; }
 .markdown-body .internal-link:hover { text-decoration: underline; }
 .markdown-body .sub-item { margin-left: 16px; margin-top: 3px; font-size: 0.93em; color: var(--ink-secondary); }
