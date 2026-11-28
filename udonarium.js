@@ -41,7 +41,7 @@
       const baseStat = isMelee ? stats.melee : stats.shoot;
       const overflowDmg = isMelee ? (stats.melee_overflow || 0) : (stats.shoot_overflow || 0);
       const hitMod = baseStat + (eq.accuracy || 0);
-      const attrJa = eq.attribute === 'beam' ? 'ビーム' : '実弾';
+      const attrJa = eq.attribute === 'beam' ? 'ビーム' : '物理';
       const tags = eq.tags || [];
       const tagNotes = [];
       if (overflowDmg > 0) tagNotes.push('超過威力+' + overflowDmg);
@@ -105,7 +105,7 @@
       const fixed = dmg - 18; // 4d8 mean = 18
       const bashFormula = fixed > 0 ? '4d8+' + fixed : fixed < 0 ? '4d8' + fixed : '4d8';
       lines.push('2d6' + formatSigned(stats.melee) + ' 【シールドバッシュ】命中（5AP・命中時敵AP-2・盾耐久-1）');
-      lines.push(bashFormula + ' 【シールドバッシュ】ダメージ（実弾・標準格闘）');
+      lines.push(bashFormula + ' 【シールドバッシュ】ダメージ（物理・標準格闘）');
     }
 
     lines.push('');
@@ -148,7 +148,7 @@
     } else {
       lines.push('2d6 【セッション末・破損判定】2全損(5IAP) / 3=3 / 4-5=2 / 6-7=1 / 8-12無傷');
     }
-    lines.push('2d6 【セッション末・成長判定】1反応 2技量 3戦術 4工作 5塗装 6発想');
+    lines.push('1d6 【セッション末・成長判定】1反応 2技量 3戦術 4工作 5塗装 6発想（＋反対側から自由1）');
 
     return lines.join('\n');
   }
@@ -212,7 +212,10 @@
       '        <data type="numberResource" currentValue="' + stats.hp + '" name="耐久">' + stats.hp + '</data>',
       '        <data type="numberResource" currentValue="' + stats.ap + '" name="AP">' + stats.ap + '</data>',
       '        <data type="numberResource" currentValue="' + shieldDur + '" name="盾耐久">' + shieldDur + '</data>',
-      '        <data type="numberResource" currentValue="0" name="機体負荷">2</data>',
+      (stats.power_initial > 0 ? '        <data type="numberResource" currentValue="' + stats.power_initial + '" name="電力">' + stats.power_initial + '</data>' : ''),
+      (stats.equipment.beam_coat_armor ? '        <data type="numberResource" currentValue="3" name="塗膜">3</data>' : ''),
+      (stats.equipment.gund_control ? '        <data type="numberResource" currentValue="0" name="パーメットスコア">5</data>' : ''),
+      '        <data type="numberResource" currentValue="0" name="機体負荷">10</data>',
       '        <data type="numberResource" currentValue="1" name="切り札残">1</data>',
       '      </data>',
       '      <data name="戦闘性能">',
@@ -222,7 +225,7 @@
       '        <data name="盾防御">' + stats.guard + '</data>',
       '        <data name="指揮">' + stats.command + '</data>',
       '        <data name="救援">' + stats.rescue + '</data>',
-      '        <data name="実弾装甲">' + stats.physical + '</data>',
+      '        <data name="物理装甲">' + stats.physical + '</data>',
       '        <data name="ビーム装甲">' + stats.beam + '</data>',
       '        <data name="装備盾">' + escapeXml(shieldName) + '</data>',
       '      </data>',

@@ -393,25 +393,19 @@
     }
 
     const activeKeys = Object.keys(active);
-    if (activeKeys.some((k) => (EQUIPMENT[k].tags || []).includes('psycommu')) &&
-        !(active.psycho_frame && active.funnel_rack)) {
-      throw new Error('サイコミュ兵器にはサイコフレームとファンネルラックが必要');
-    }
-    if (activeKeys.some((k) => (EQUIPMENT[k].tags || []).includes('gn_bit')) &&
-        !(active.gn_drive && active.gn_bit_control)) {
-      throw new Error('GNソードビットにはGNドライヴと制御が必要');
-    }
     if (activeKeys.some((k) => {
       const tags = EQUIPMENT[k].tags || [];
       return tags.includes('remote') || tags.includes('psycommu') || tags.includes('gn_bit');
-    }) && !fSkills.includes('spatial_awareness')) {
-      throw new Error('遠隔武装の運用にはファイタースキル《空間認識》が必要');
+    })) {
+      if (!fSkills.includes('spatial_awareness')) {
+        throw new Error('オールレンジ兵器の運用にはファイタースキル《空間認識》が必要');
+      }
+      if (!(active.all_range_unit || active.psycho_frame || active.bit_stave)) {
+        throw new Error('オールレンジ兵器の運用には《オールレンジ機構》（または《サイコフレーム》《ビットステイヴ機構》）が必要');
+      }
     }
     if ((active.satellite_cannon || active.twin_satellite_cannon) && !active.satellite_system) {
       throw new Error('サテライトシステムが必要');
-    }
-    if (active.gund_bits && !(active.gund_control || active.gund_calibarn)) {
-      throw new Error('ガンビットには使用可能なGUNDフォーマットが必要');
     }
     if (active.super_mode && !active.mobile_trace) {
       throw new Error('スーパーモードにはモビルトレースが必要');
@@ -419,7 +413,9 @@
     let shieldCount = 0;
     for (const [k, cnt] of Object.entries(active)) {
       if (EQUIPMENT[k].kind === 'shield') shieldCount += cnt;
-      if (cnt > 1 && EQUIPMENT[k].kind === 'feature') throw new Error('同じ機能の重複は不可: ' + EQUIPMENT[k].name);
+      if (cnt > 1 && EQUIPMENT[k].kind === 'feature' && k !== 'gn_drive') {
+        throw new Error('同じ機能の重複は不可: ' + EQUIPMENT[k].name);
+      }
     }
     const shieldLimit = active.subarm_mount ? 2 : 1;
     if (shieldCount > shieldLimit) throw new Error('使用可能な盾は' + shieldLimit + '枚まで');
@@ -473,13 +469,19 @@
       beam += 1;
     }
     if (bSkills.includes('beam_coating')) beam += 2;
+    const eraCounts = { uc: 0, another: 0, build: 0 };
+    for (const sl of SLOTS) {
+      const er = (KITS[buildParts[sl]] && KITS[buildParts[sl]].era) || 'uc';
+      eraCounts[er] = (eraCounts[er] || 0) + 1;
+    }
+    const distinctKits = new Set(SLOTS.map((sl) => buildParts[sl])).size;
+    if (bSkills.includes('uc_lore') && eraCounts.uc >= 3) hp += 2;
+    if (bSkills.includes('another_lore') && eraCounts.another >= 3) hp += 2;
+    if (bSkills.includes('build_lore') && (eraCounts.build >= 3 || distinctKits >= 3)) hp += 2;
     if (active.movable_frame || active.core_block) hp += 4;
-    for (const k of ['chobham', 'full_armor']) {
-      if (active[k]) { hp += 4; physical += 2; ap -= 1; }
-    }
-    for (const k of ['nanolaminate', 'beam_coat_armor', 'femtech_armor']) {
-      if (active[k]) beam += 2;
-    }
+    if (active.chobham) { hp += 8; ap -= 1; }
+    if (active.full_armor) { physical += 3; ap -= 1; }
+    if (active.nanolaminate) beam += 3;
 
     let budget = stats.custom + tool.custom;
     if (build.particle_coat) {
@@ -503,6 +505,9 @@
     if (active.moonlight_butterfly) {
       equipment.moonlight_wave = JSON.parse(JSON.stringify(EQUIPMENT.moonlight_wave));
     }
+    if (active.gatling_shield) {
+      equipment.gatling_shield_gun = JSON.parse(JSON.stringify(EQUIPMENT.gatling_shield_gun));
+    }
 
     let spent = 0;
     let dedicatedSpent = 0;
@@ -519,13 +524,16 @@
         const cost = customCosts[attr] * amt;
         const limit = (build.signature && build.signature[0] === k && build.signature[1] === attr) ? 4 : 2;
         if (cost > limit) throw new Error('同じ装備の同じ項目へのカスタム上限を超過');
+        const targetEq = (k === 'gatling_shield' && (attr === 'damage' || attr === 'accuracy' || attr === 'maximum'))
+          ? equipment.gatling_shield_gun
+          : eq;
         if (attr === 'power' && eq.kind !== 'shield') throw new Error('盾性能は盾のみ');
-        if ((attr === 'damage' || attr === 'accuracy') && eq.kind !== 'shooting' && eq.kind !== 'melee') {
+        if ((attr === 'damage' || attr === 'accuracy') && targetEq.kind !== 'shooting' && targetEq.kind !== 'melee') {
           throw new Error('武器性能は武器のみ');
         }
-        if (attr === 'maximum' && eq.kind !== 'shooting') throw new Error('射程延長は射撃のみ');
-        if (!(attr in eq)) throw new Error('該当する性能がない');
-        eq[attr] += amt;
+        if (attr === 'maximum' && targetEq.kind !== 'shooting') throw new Error('射程延長は射撃のみ');
+        if (!(attr in targetEq)) throw new Error('該当する性能がない');
+        targetEq[attr] += amt;
         itemSpent += cost;
       }
       if (k === build.dedicated) {
@@ -584,6 +592,12 @@
       }
     }
 
+    const powerInitial =
+      (active.phase_shift ? 4 : 0) +
+      (active.trans_phase ? 2 : 0) +
+      (active.femtech_armor ? 4 : 0) +
+      (active.geschmeidig_panzer ? 2 : 0);
+
     return {
       name: build.name,
       pilot: pilot.name,
@@ -600,6 +614,8 @@
       custom_spent: spent - dedicatedSpent,
       equipment,
       active_counts: active,
+      power_initial: powerInitial,
+      gn_drive_count: active.gn_drive || 0,
       shield_key: shieldKey,
       camouflage_ready: !!build.camouflage_ready,
       camouflage_uses: build.camouflage_ready ? (bSkills.includes('painting_sense') ? 2 : 1) : 0,

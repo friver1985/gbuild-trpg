@@ -8,6 +8,7 @@
     activeDoc: 'rules',
     activeEnc: 'kits',
     encQuery: '',
+    encEra: '',
     encWork: '',
     encHpRank: '',
     encArmorRank: '',
@@ -187,7 +188,7 @@
     const badges = ['<span class="badge">' + (kindJa[e.kind] || e.kind) + '</span>'];
     if (e.attribute) {
       badges.push('<span class="badge ' + (e.attribute === 'beam' ? 'badge-blue' : 'badge-amber') + '">' +
-        (e.attribute === 'beam' ? 'ビーム' : '実弾') + '</span>');
+        (e.attribute === 'beam' ? 'ビーム' : '物理') + '</span>');
     }
     if ((e.hands || 0) > 0) {
       badges.push('<span class="badge badge-amber badge-mono">武器枠' + e.hands + (e.hands >= 2 ? ' (盾半減)' : '') + '</span>');
@@ -224,7 +225,7 @@
       const k = state.data.kits[top.id];
       const t = k.totals;
       $('#sheet-title').textContent = k.name;
-      $('#sheet-subtitle').textContent = k.work + ' ／ ' + k.price.toLocaleString() + '円 ／ 耐久' + (k.hp_rank || 'C') + '・装甲' + (k.armor_rank || 'C');
+      $('#sheet-subtitle').textContent = (k.era_name ? '[' + k.era_name + '] ' : '') + k.work + ' ／ ' + k.price.toLocaleString() + '円 ／ 耐久' + (k.hp_rank || 'C') + '・装甲' + (k.armor_rank || 'C');
 
       // Collect all referenced equipment (bundled items + fixed part functions) with full specs!
       const refEntries = [];
@@ -256,7 +257,7 @@
         let spec = '';
         if (eq.kind === 'shooting' || eq.kind === 'melee') {
           const diceTxt = eq.dice ? '<strong>' + esc(eq.dice.formula) + '</strong> (期待' + eq.damage + ')' : eq.damage;
-          const attrTxt = eq.attribute === 'beam' ? 'ビーム' : '実弾';
+          const attrTxt = eq.attribute === 'beam' ? 'ビーム' : '物理';
           const spTag = (eq.tags || []).includes('spread') ? ' <span class="badge badge-red">散弾2倍</span>' : '';
           spec = diceTxt + ' / 命中' + formatSigned(eq.accuracy || 0) + ' / 射程' + eq.minimum + '-' + eq.maximum + ' / ' + eq.ap + 'AP / ' + attrTxt + spTag;
         } else if (eq.kind === 'shield') {
@@ -299,7 +300,7 @@
       const sources = (state.data.equipment_sources || {})[top.id] || [];
       const kindJa = { shooting: '射撃武器', melee: '格闘武器', shield: '盾', feature: '特殊機能' };
       const subParts = [kindJa[eq.kind] || eq.kind];
-      if (eq.attribute) subParts.push(eq.attribute === 'beam' ? 'ビーム属性' : '実弾・物理属性');
+      if (eq.attribute) subParts.push(eq.attribute === 'beam' ? 'ビーム属性' : '物理属性');
       if (eq.ability_slot && state.data.constants.ability_slots[eq.ability_slot]) {
         subParts.push('機能タグ：' + state.data.constants.ability_slots[eq.ability_slot].name);
       }
@@ -466,10 +467,16 @@
       const armorOpts = ['<option value="">装甲ランク：すべて</option>']
         .concat(ranks.map((r) => '<option value="' + r + '"' + (state.encArmorRank === r ? ' selected' : '') + '>装甲 ' + r + '</option>'))
         .join('');
+      const eraOpts = '<option value="">すべての区分</option>' +
+        '<option value="uc"' + (state.encEra === 'uc' ? ' selected' : '') + '>宇宙世紀</option>' +
+        '<option value="another"' + (state.encEra === 'another' ? ' selected' : '') + '>アナザー</option>' +
+        '<option value="build"' + (state.encEra === 'build' ? ' selected' : '') + '>ビルド</option>';
       el.innerHTML =
+        '<select id="f-era">' + eraOpts + '</select>' +
         '<select id="f-work">' + workOpts + '</select>' +
         '<select id="f-hp-rank">' + hpOpts + '</select>' +
         '<select id="f-armor-rank">' + armorOpts + '</select>';
+      $('#f-era').addEventListener('change', (e) => { state.encEra = e.target.value; renderEncResults(); });
       $('#f-work').addEventListener('change', (e) => { state.encWork = e.target.value; renderEncResults(); });
       $('#f-hp-rank').addEventListener('change', (e) => { state.encHpRank = e.target.value; renderEncResults(); });
       $('#f-armor-rank').addEventListener('change', (e) => { state.encArmorRank = e.target.value; renderEncResults(); });
@@ -479,7 +486,7 @@
         .join('');
       el.innerHTML =
         '<select id="f-kind"><option value="">すべての種別</option><option value="shooting">射撃武器</option><option value="melee">格闘武器</option><option value="shield">盾</option><option value="feature">機能・システム</option></select>' +
-        '<select id="f-attr"><option value="">すべての属性</option><option value="beam">ビーム</option><option value="physical">実弾</option></select>' +
+        '<select id="f-attr"><option value="">すべての属性</option><option value="beam">ビーム</option><option value="physical">物理</option></select>' +
         '<select id="f-dice"><option value="">すべてのダイス分類</option>' + cats + '</select>';
       $('#f-kind').value = state.encKind;
       $('#f-attr').value = state.encAttr;
@@ -522,11 +529,12 @@
 
     if (state.activeEnc === 'kits') {
       const kits = Object.values(state.data.kits).filter((k) => {
+        if (state.encEra && k.era !== state.encEra) return false;
         if (state.encWork && k.work !== state.encWork) return false;
         if (state.encHpRank && k.hp_rank !== state.encHpRank) return false;
         if (state.encArmorRank && k.armor_rank !== state.encArmorRank) return false;
         if (!q) return true;
-        const hay = [k.id, k.name, k.work, '耐久' + k.hp_rank, '装甲' + k.armor_rank, ...k.items.map((i) => eqMap[i] ? eqMap[i].name : i),
+        const hay = [k.id, k.name, k.work, k.era_name || '', '耐久' + k.hp_rank, '装甲' + k.armor_rank, ...k.items.map((i) => eqMap[i] ? eqMap[i].name : i),
           ...slots.flatMap((s) => k.parts[s].functions.map((f) => eqMap[f] ? eqMap[f].name : f))].join(' ').toLowerCase();
         return hay.includes(q);
       });
@@ -538,8 +546,9 @@
         const fixedChips = slots.flatMap((s) =>
           k.parts[s].functions.map((f) => renderEquipRefChip(f, slotNames[s].slice(0, 1) + ':'))
         ).join('');
+        const eraCls = k.era === 'uc' ? 'badge-blue' : k.era === 'build' ? 'badge-amber' : 'badge-indigo';
         return '<div class="card card-interactive" data-inspect-kit="' + esc(k.id) + '">' +
-          '<div class="enc-card-top"><div><div class="enc-card-title">' + esc(k.name) + '</div><div class="enc-card-sub">' + esc(k.work) + '</div></div>' +
+          '<div class="enc-card-top"><div><div class="enc-card-title">' + esc(k.name) + '</div><div class="enc-card-sub">' + (k.era_name ? '<span class="badge ' + eraCls + '">' + esc(k.era_name) + '</span> ' : '') + esc(k.work) + '</div></div>' +
           '<div class="price-tag">' + k.price.toLocaleString() + '円</div></div>' +
           '<div class="stat-pills">' +
             '<span class="badge badge-blue badge-mono">耐久' + esc(k.hp_rank || 'C') + ' (' + t.hp + ')</span>' +
@@ -610,7 +619,7 @@
     } else {
       const spCards = Object.entries(state.data.constants.spirit_commands).map(([, sp]) =>
         '<div class="card">' +
-          '<div class="enc-card-top"><div class="enc-card-title">〔切り札〕〔' + esc(sp.name) + '〕</div><span class="badge badge-red">AP 0</span></div>' +
+          '<div class="enc-card-top"><div class="enc-card-title">〔' + esc(sp.name) + '〕</div><span class="badge badge-red">切り札 / AP 0</span></div>' +
           renderFeatureSpecHtml(sp) +
         '</div>'
       );
@@ -1028,20 +1037,27 @@
 
     eqEl.innerHTML = keys.map((k) => {
       const eq = state.data.equipment[k];
-      const on = (activeCounts[k] || 0) > 0;
+      const curCnt = activeCounts[k] || 0;
+      const on = curCnt > 0;
       const diceStr = eq.dice ? eq.dice.formula : '';
+      const multiGn = k === 'gn_drive' && inv[k] > 1;
+      const controlHtml = multiGn
+        ? '<select data-eq-count="' + esc(k) + '" style="width:auto;min-width:68px;padding:2px 6px">' +
+            Array.from({ length: inv[k] + 1 }, (_, n) => '<option value="' + n + '"' + (curCnt === n ? ' selected' : '') + '>' + n + '基</option>').join('') +
+          '</select>'
+        : '<input type="checkbox" data-eq="' + esc(k) + '"' + (on ? ' checked' : '') + '>';
       return '<div class="equip-item' + (on ? ' checked' : '') + '">' +
         '<label class="equip-item-main">' +
-          '<input type="checkbox" data-eq="' + esc(k) + '"' + (on ? ' checked' : '') + '>' +
+          controlHtml +
           '<div><strong>' + esc(eq.name) + '</strong> ' +
           ((eq.hands || 0) > 0
             ? '<span class="badge badge-amber badge-mono">武器枠' + eq.hands + '</span>'
-            : '<span class="badge badge-mono">機能容' + eq.capacity + '</span>') +
+            : '<span class="badge badge-mono">機能容' + eq.capacity + (multiGn ? '/基' : '') + '</span>') +
           (diceStr ? ' <span class="badge badge-red badge-mono">' + esc(diceStr) + '</span>' : '') +
           (eq.ability_slot ? ' <span class="badge badge-indigo">' + esc(state.data.constants.ability_slots[eq.ability_slot].name) + '</span>' : '') +
           '<div class="enc-card-sub">' + (eq.kind === 'shooting' || eq.kind === 'melee'
             ? '期待' + eq.damage + ' / 命中' + formatSigned(eq.accuracy || 0) + ' / 射程' + eq.minimum + '-' + eq.maximum + ' / ' + eq.ap + 'AP'
-            : eq.kind === 'shield' ? '軽減' + eq.power + ' / 耐久' + eq.durability + ((eq.tags || []).includes('rack') ? ' / ラック付き（予備+1）' : '') : esc(eq.effect || '')) +
+            : eq.kind === 'shield' ? '軽減' + eq.power + ' / 耐久' + eq.durability + ((eq.tags || []).includes('rack') ? ' / ラック付き（予備+1）' : '') + ((eq.tags || []).includes('hybrid_shield') ? ' / ガトリング射撃兼任・回避-1' : '') : esc(eq.effect || '')) +
           '</div></div>' +
         '</label>' +
         '<button type="button" class="info-btn" data-inspect-equip="' + esc(k) + '" title="装備詳細を見る">i</button>' +
@@ -1053,6 +1069,15 @@
       if (info) openEquipSheet(info.dataset.inspectEquip);
     };
     eqEl.onchange = (e) => {
+      const selCnt = e.target.closest('[data-eq-count]');
+      if (selCnt) {
+        const k = selCnt.dataset.eqCount;
+        const n = Math.max(0, parseInt(selCnt.value, 10) || 0);
+        row.build.active = row.build.active.filter((x) => x !== k);
+        for (let i = 0; i < n; i++) row.build.active.push(k);
+        renderWorkshop();
+        return;
+      }
       const cb = e.target.closest('[data-eq]');
       if (!cb) return;
       const k = cb.dataset.eq;
@@ -1074,11 +1099,12 @@
       const eq = state.data.equipment[k];
       const cur = row.build.custom[k] || {};
       const inputs = [];
-      if (eq.kind === 'shooting' || eq.kind === 'melee') {
+      const isHybrid = k === 'gatling_shield';
+      if (eq.kind === 'shooting' || eq.kind === 'melee' || isHybrid) {
         inputs.push('<label>威力+<input type="number" min="0" max="4" data-cust="' + esc(k) + ':damage" value="' + (cur.damage || 0) + '"></label>');
         inputs.push('<label>命中+<input type="number" min="0" max="2" data-cust="' + esc(k) + ':accuracy" value="' + (cur.accuracy || 0) + '"></label>');
       }
-      if (eq.kind === 'shooting') {
+      if (eq.kind === 'shooting' || isHybrid) {
         inputs.push('<label>射程+<input type="number" min="0" max="4" data-cust="' + esc(k) + ':maximum" value="' + (cur.maximum || 0) + '"></label>');
       }
       if (eq.kind === 'shield') {
@@ -1166,7 +1192,7 @@
         '<div class="summary-kpi">' +
           '<div class="kpi-box"><div class="kpi-label">最大耐久 HP' + (ovHp ? ' (超過+' + ovHp + ')' : '') + '</div><div class="kpi-val">' + st.hp + '</div></div>' +
           '<div class="kpi-box"><div class="kpi-label">初期 AP</div><div class="kpi-val">' + st.ap + '</div></div>' +
-          '<div class="kpi-box"><div class="kpi-label">実弾 / ビーム装甲</div><div class="kpi-val">' + st.physical + ' / ' + st.beam + '</div></div>' +
+          '<div class="kpi-box"><div class="kpi-label">物理 / ビーム装甲</div><div class="kpi-val">' + st.physical + ' / ' + st.beam + '</div></div>' +
           '<div class="kpi-box"><div class="kpi-label">武器枠 / 機能容 / カスタム</div><div class="kpi-val">' + st.used_hands + '/' + (st.hand_slots + st.reserve_slots) + ' ・ ' + st.used_capacity + '/' + st.capacity + ' ・ ' + st.custom_spent + '/' + st.custom_budget + '</div></div>' +
         '</div>' +
         '<div class="stat-pills">' +
