@@ -8,11 +8,8 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  function combatRating(raw, knee, step) {
-    knee = knee == null ? 8 : knee;
-    step = step == null ? 3 : step;
-    if (raw <= knee) return raw;
-    return knee + Math.floor((raw - knee + step - 1) / step);
+  function combatRating(raw) {
+    return Math.floor((raw + 1) / 2);
   }
 
   function particleAp(paint) {

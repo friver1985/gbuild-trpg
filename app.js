@@ -173,7 +173,7 @@
       const k = state.data.kits[top.id];
       const t = k.totals;
       $('#sheet-title').textContent = k.name;
-      $('#sheet-subtitle').textContent = k.work + ' ／ ' + (k.price / 100) + 'C（' + k.price.toLocaleString() + '円）';
+      $('#sheet-subtitle').textContent = k.work + ' ／ ' + k.price.toLocaleString() + '円';
 
       // Collect all referenced equipment (bundled items + fixed part functions) with full specs!
       const refEntries = [];
@@ -466,7 +466,7 @@
         ).join('');
         return '<div class="card card-interactive" data-inspect-kit="' + esc(k.id) + '">' +
           '<div class="enc-card-top"><div><div class="enc-card-title">' + esc(k.name) + '</div><div class="enc-card-sub">' + esc(k.work) + '</div></div>' +
-          '<div class="price-tag">' + (k.price / 100) + 'C（' + k.price.toLocaleString() + '円）</div></div>' +
+          '<div class="price-tag">' + k.price.toLocaleString() + '円</div></div>' +
           '<div class="stat-pills">' +
             '<span class="badge badge-mono">HP ' + t.hp + '</span>' +
             '<span class="badge badge-mono">AP ' + t.ap + '</span>' +
@@ -603,7 +603,7 @@
     const kitSel = $('#ws-add-kit-select');
     kitSel.innerHTML = Object.values(state.data.kits)
       .sort((a, b) => a.price - b.price || a.name.localeCompare(b.name, 'ja'))
-      .map((k) => '<option value="' + esc(k.id) + '">' + esc(k.name) + '（' + (k.price / 100) + 'C / ' + k.price.toLocaleString() + '円）</option>')
+      .map((k) => '<option value="' + esc(k.id) + '">' + esc(k.name) + '（' + k.price.toLocaleString() + '円）</option>')
       .join('');
 
     state.wsRow = deepCopy(state.data.examples[0]);

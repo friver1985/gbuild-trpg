@@ -632,14 +632,14 @@ body {
   font-size: 0.83rem;
 }
 
-/* Visual MS 6-Slot Hangar Layout */
+/* Visual MS 6-Slot Hangar Layout (3x3: Cross of 5 parts + Backpack bottom-right) */
 .ms-hangar-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   grid-template-areas:
     ". head ."
     "right_arm body left_arm"
-    "legs . backpack";
+    ". legs backpack";
   gap: 12px;
 }
 .part-box {
