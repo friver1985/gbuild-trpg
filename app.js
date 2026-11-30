@@ -461,7 +461,7 @@
     });
     $('#enc-results').addEventListener('click', (e) => {
       const pick = e.target.closest('[data-catalog-item]');
-      if (pick) { chooseCatalogItem(pick.dataset.catalogItem, pick.dataset.catalogSide, Number(pick.dataset.catalogDelta || 0)); return; }
+      if (pick) { chooseCatalogItem(pick.dataset.catalogItem, pick.dataset.catalogSide, Number(pick.dataset.catalogDelta || 0), Number(pick.dataset.catalogUpgrades ?? -1)); return; }
       const openWs = e.target.closest('[data-open-kit]');
       if (openWs) { e.stopPropagation(); openKitInWorkshop(openWs.dataset.openKit); return; }
       const eqBtn = e.target.closest('[data-inspect-equip]');
@@ -717,26 +717,47 @@
 
   function catalogChoiceButton(kind, id, side = '') {
     if (!state.catalogPick || state.catalogPick.kind !== kind) return '';
+    if (kind === 'kits' && state.catalogPick.slot) {
+      const slot = state.catalogPick.slot;
+      const choices = ownedPartChoices(id, slot);
+      if (!choices.length) return '<p class="catalog-choice muted">この部位は未所持です。所持品へ追加してから選択できます。</p>';
+      const fitted = state.wsRow.build.part_upgrades[slot] || {};
+      return '<div class="catalog-choice">' + choices.map(({index, upgrades}) => {
+        const selected = state.wsRow.build.parts[slot] === id && Object.keys(fitted).length === Object.keys(upgrades).length && Object.keys(fitted).every((key) => fitted[key] === upgrades[key]);
+        const label = index < 0 ? '通常部位' : '強化部位（' + Object.entries(upgrades).map(([key, value]) => ({hp:'耐久', capacity:'容量', physical:'物理装甲', beam:'ビーム装甲'}[key] || key) + '＋' + value).join('・') + '）';
+        return '<button type="button" class="btn ' + (selected ? 'btn-secondary' : 'btn-primary') + '" data-catalog-item="' + esc(id) + '" data-catalog-upgrades="' + index + '">' + esc(label) + (selected ? '：装着中' : 'を使う') + '</button>';
+      }).join('') + '</div>';
+    }
     if (kind === 'equipment' && id === 'gn_drive' && computeAvailableInventory(state.wsRow)[id] > 1) {
       const count = state.wsRow.build.active.filter((item) => item === id).length;
       const max = computeAvailableInventory(state.wsRow)[id];
-      return '<div class="card-actions">搭載 ' + count + ' / 所持 ' + max + '基 <button type="button" class="btn btn-secondary" data-catalog-item="gn_drive" data-catalog-delta="-1"' + (count ? '' : ' disabled') + '>1基外す</button><button type="button" class="btn btn-primary" data-catalog-item="gn_drive" data-catalog-delta="1"' + (count < max ? '' : ' disabled') + '>1基追加</button></div>';
+      return '<div class="catalog-choice">搭載 ' + count + ' / 所持 ' + max + '基 <button type="button" class="btn btn-secondary" data-catalog-item="gn_drive" data-catalog-delta="-1"' + (count ? '' : ' disabled') + '>1基外す</button><button type="button" class="btn btn-primary" data-catalog-item="gn_drive" data-catalog-delta="1"' + (count < max ? '' : ' disabled') + '>1基追加</button></div>';
     }
     const selected = catalogSelected(kind, id, side);
-    const disabled = !selected && ((kind === 'skills' || kind === 'equipment') && !catalogAvailable(kind, id, side) || kind === 'kits' && state.catalogPick.slot && state.wsRow.initial && !catalogAvailable(kind, id, side));
+    const disabled = !selected && (kind === 'skills' || kind === 'equipment') && !catalogAvailable(kind, id, side);
     const label = kind === 'kits' ? (state.catalogPick.slot ? (selected ? '装着中' : 'この部位に使う') : 'キットを1箱追加') : kind === 'packs' ? 'パックを追加' : selected ? '選択を外す' : '選択する';
-    return '<div class="card-actions"><button type="button" class="btn ' + (selected ? 'btn-secondary' : 'btn-primary') + '" data-catalog-item="' + esc(id) + '" data-catalog-side="' + side + '"' + (disabled ? ' disabled title="所持・取得条件を満たしていません"' : '') + '>' + label + '</button>' + (disabled ? '<span class="muted">所持・取得条件を満たしていません</span>' : '') + '</div>';
+    return '<div class="catalog-choice"><button type="button" class="btn ' + (selected ? 'btn-secondary' : 'btn-primary') + '" data-catalog-item="' + esc(id) + '" data-catalog-side="' + side + '"' + (disabled ? ' disabled title="所持・取得条件を満たしていません"' : '') + '>' + label + '</button>' + (disabled ? '<span class="muted">所持・取得条件を満たしていません</span>' : '') + '</div>';
   }
 
-  function chooseCatalogItem(id, side, delta = 0) {
+  function ownedPartChoices(id, slot) {
+    const build = state.wsRow.build;
+    const choices = [];
+    if (build.owned_kits.includes(id) || [...build.owned_parts, ...build.crafted_parts].some((part) => part[0] === id && part[1] === slot)) choices.push({index:-1, upgrades:{}});
+    build.enhanced_parts.forEach((part, index) => { if (part.kit === id && part.slot === slot) choices.push({index, upgrades:part.upgrades}); });
+    return choices;
+  }
+
+  function chooseCatalogItem(id, side, delta = 0, upgradeIndex = -1) {
     const pick = state.catalogPick;
     if (!pick) return;
     const row = state.wsRow;
     const toggle = (values) => values.includes(id) ? values.filter((value) => value !== id) : [...values, id];
     if (pick.kind === 'kits' && pick.slot) {
-      if (row.initial && !catalogAvailable('kits', id)) return;
-      if (row.build.parts[pick.slot] !== id) { row.build.parts[pick.slot] = id; delete row.build.part_upgrades[pick.slot]; }
-      if (!row.initial && !row.build.owned_kits.includes(id) && !row.build.owned_parts.some((part) => part[0] === id && part[1] === pick.slot)) row.build.owned_parts.push([id, pick.slot]);
+      const choice = ownedPartChoices(id, pick.slot).find((entry) => entry.index === upgradeIndex);
+      if (!choice) return;
+      row.build.parts[pick.slot] = id;
+      if (Object.keys(choice.upgrades).length) row.build.part_upgrades[pick.slot] = deepCopy(choice.upgrades);
+      else delete row.build.part_upgrades[pick.slot];
     } else if (pick.kind === 'kits') row.build.owned_kits.push(id);
     else if (pick.kind === 'equipment') {
       if (!catalogSelected('equipment', id) && !catalogAvailable('equipment', id)) return;
@@ -778,10 +799,10 @@
       previous = Object.fromEntries(Object.entries(state).filter(([key]) => key.startsWith('enc') || key === 'activeEnc'));
       previousAvailability = $('#enc-availability').value; previousPrice = $('#enc-max-price').value;
       state.catalogPick = { kind, slot };
-      $('#ws-catalog-title').textContent = slot ? state.data.constants.slot_names[slot] + 'の部位を図鑑から選ぶ' : {kits:'キットを図鑑から追加', skills:'スキルを図鑑から選ぶ', equipment:'装備を図鑑から選ぶ', spirits:'ツールを図鑑から選ぶ', packs:'追加パックを図鑑から選ぶ'}[kind];
+      $('#ws-catalog-title').textContent = slot ? state.data.constants.slot_names[slot] + 'の部位を所持品から選ぶ' : {kits:'キットを図鑑から追加', skills:'スキルを図鑑から選ぶ', equipment:'装備を図鑑から選ぶ', spirits:'ツールを図鑑から選ぶ', packs:'追加パックを図鑑から選ぶ'}[kind];
       $('#ws-catalog-content').append(panel); panel.classList.add('active');
       state.activeEnc = kind; clearCatalogFilters();
-      if (kind === 'equipment' || slot && state.wsRow.initial) $('#enc-availability').value = 'available';
+      if (kind === 'equipment' || slot) $('#enc-availability').value = 'available';
       document.querySelectorAll('#enc-tabs [data-enc]').forEach((button) => { button.hidden = button.dataset.enc !== kind; });
       selectEncTab(kind); $('#ws-catalog-status').textContent = $('#ws-status-banner').textContent; dialog.showModal();
     }
@@ -994,7 +1015,7 @@
     $('#ws-parts-overview').innerHTML = state.data.constants.slots.map((slot) => {
       const kit = state.data.kits[row.build.parts[slot]];
       const upgrades = Object.values(row.build.part_upgrades[slot] || {}).reduce((a, b) => a + b, 0);
-      return '<div><span class="sheet-field-label">' + esc(state.data.constants.slot_names[slot]) + '</span><strong>' + esc(kit ? kit.name : row.build.parts[slot]) + (upgrades ? ' ＋' + upgrades : '') + '</strong><button type="button" class="catalog-part-button" data-catalog-slot="' + slot + '">図鑑から変更</button></div>';
+      return '<div><span class="sheet-field-label">' + esc(state.data.constants.slot_names[slot]) + '</span><strong>' + esc(kit ? kit.name : row.build.parts[slot]) + (upgrades ? ' ＋' + upgrades : '') + '</strong><button type="button" class="catalog-part-button" data-catalog-slot="' + slot + '">所持品から変更</button></div>';
     }).join('');
   }
 

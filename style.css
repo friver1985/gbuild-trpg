@@ -1003,3 +1003,9 @@ body {
 .catalog-part-button { border: 0; background: transparent; color: var(--blue); cursor: pointer; padding: 4px 0; font: inherit; font-size: .75rem; }
 .catalog-launchers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 [hidden] { display: none !important; }
+
+/* Catalog actions stay at the lower left of equal-height cards. */
+#enc-results > .card { display: flex; flex-direction: column; min-width: 0; }
+#enc-results > .card > .card-actions, #enc-results > .card > .catalog-choice { margin-top: auto; padding-top: 14px; display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: 8px; }
+#enc-results .card-actions > .catalog-choice { display: contents; }
+#enc-results .card-actions .btn, #enc-results .catalog-choice .btn { margin: 0; }
