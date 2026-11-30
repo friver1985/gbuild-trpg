@@ -651,6 +651,8 @@
 
   /* ==================== TAB 3: BROWSER WORKSHOP ==================== */
   function openKitInWorkshop(kitId) {
+    state.wsParty = null;
+    $('#ws-party-select').innerHTML = '<option value="0">PC1</option>';
     const kit = state.data.kits[kitId];
     if (!kit) return;
     const parts = {};
@@ -710,6 +712,8 @@
     state.wsRow = deepCopy(state.data.examples[0]);
 
     $('#ws-load-example').addEventListener('click', () => {
+      state.wsParty = null;
+      $('#ws-party-select').innerHTML = '<option value="0">PC1</option>';
       const idx = parseInt(exSel.value, 10) || 0;
       state.wsRow = deepCopy(state.data.examples[idx]);
       renderWorkshop();
@@ -717,10 +721,6 @@
     $('#ws-new-blank').addEventListener('click', () => openKitInWorkshop('gundam'));
     $('#ws-growth-mode').addEventListener('change', (e) => {
       state.wsRow.initial = !e.target.checked;
-      if (state.wsRow.initial) {
-        state.wsRow.build.part_upgrades = {};
-        state.wsRow.build.enhanced_parts = [];
-      }
       renderWorkshop();
     });
     $('#ws-pilot-name').addEventListener('input', (e) => { state.wsRow.pilot.name = e.target.value; updateWorkshopSummary(); });
@@ -743,8 +743,10 @@
     });
 
     $('#ws-export-json').addEventListener('click', () => {
-      syncEnhancedParts(state.wsRow);
-      const blob = new Blob([JSON.stringify([state.wsRow], null, 2)], { type: 'application/json' });
+      const rows = state.wsParty || [state.wsRow];
+      try { rows.forEach((row) => GBRules.assemble(row, state.data)); }
+      catch (err) { alert('保存できません: ' + err.message); return; }
+      const blob = new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' });
       downloadBlob(blob, (state.wsRow.build.name || 'gunpla') + '.json');
     });
     $('#ws-import-json').addEventListener('change', async (e) => {
@@ -752,15 +754,24 @@
       if (!file) return;
       try {
         const parsed = JSON.parse(await file.text());
-        const row = Array.isArray(parsed) ? parsed[0] : parsed;
-        if (!row || !row.pilot || !row.build) throw new Error('pilot / build を含むJSONを指定してください');
-        normalizeRow(row);
-        state.wsRow = row;
+        const rows = Array.isArray(parsed) ? parsed : [parsed];
+        if (rows.length < 1 || rows.length > 5) throw new Error('1〜5人の編成を指定してください');
+        rows.forEach((row) => {
+          if (!row || !row.pilot || !row.build) throw new Error('pilot / build を含むJSONを指定してください');
+          normalizeRow(row);
+        });
+        state.wsParty = rows;
+        state.wsRow = rows[0];
+        $('#ws-party-select').innerHTML = rows.map((row, i) => '<option value="' + i + '">PC' + (i + 1) + ' ' + esc(row.pilot.name) + '</option>').join('');
+        $('#ws-party-select').value = '0';
         renderWorkshop();
       } catch (err) {
         alert('JSON読込エラー: ' + err.message);
       }
       e.target.value = '';
+    });
+    $('#ws-party-select').addEventListener('change', (e) => {
+      if (state.wsParty) { state.wsRow = state.wsParty[Number(e.target.value)]; renderWorkshop(); }
     });
     $('#ws-goto-udon').addEventListener('click', () => {
       state.udSource = 'workshop';
@@ -788,11 +799,17 @@
   }
 
   function syncEnhancedParts(row) {
-    const enh = [];
+    // Ownership is independent of the currently fitted upgrades. Ensure each
+    // fitted enhanced part exists without discarding spare physical parts.
+    const enh = row.build.enhanced_parts || [];
     for (const sl of state.data.constants.slots) {
       const mods = (row.build.part_upgrades || {})[sl];
       if (mods && Object.keys(mods).length > 0) {
-        enh.push({ kit: row.build.parts[sl], slot: sl, upgrades: deepCopy(mods) });
+        if (!enh.some((e) => e.kit === row.build.parts[sl] && e.slot === sl &&
+          Object.keys(e.upgrades).length === Object.keys(mods).length &&
+          Object.keys(mods).every((key) => e.upgrades[key] === mods[key]))) {
+          enh.push({ kit: row.build.parts[sl], slot: sl, upgrades: deepCopy(mods) });
+        }
       }
     }
     row.build.enhanced_parts = enh;
@@ -996,6 +1013,7 @@
       if (sel) {
         const sl = sel.dataset.partSlot;
         row.build.parts[sl] = sel.value;
+        delete row.build.part_upgrades[sl];
         if (!row.initial && !row.build.owned_kits.includes(sel.value)) {
           if (!row.build.owned_parts.some((p) => p[0] === sel.value && p[1] === sl)) {
             row.build.owned_parts.push([sel.value, sl]);
@@ -1007,6 +1025,10 @@
       const upg = e.target.closest('[data-upg]');
       if (upg) {
         const [sl, stat] = upg.dataset.upg.split(':');
+        const old = row.build.part_upgrades[sl] || {};
+        const index = row.build.enhanced_parts.findIndex((e) => e.kit === row.build.parts[sl] && e.slot === sl &&
+          Object.keys(e.upgrades).length === Object.keys(old).length && Object.keys(old).every((k) => e.upgrades[k] === old[k]));
+        if (index >= 0) row.build.enhanced_parts.splice(index, 1);
         const val = Math.max(0, Math.min(3, parseInt(upg.value, 10) || 0));
         row.build.part_upgrades[sl] = row.build.part_upgrades[sl] || {};
         if (val > 0) row.build.part_upgrades[sl][stat] = val;
@@ -1171,7 +1193,6 @@
   }
 
   function updateWorkshopSummary() {
-    if (!state.wsRow.initial) syncEnhancedParts(state.wsRow);
     const banner = $('#ws-status-banner');
     const panel = $('#ws-summary-panel');
     try {
