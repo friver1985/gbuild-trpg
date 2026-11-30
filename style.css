@@ -747,17 +747,18 @@ body {
   padding: 20px;
 }
 .sheet-panel {
-  width: 780px;
+  width: 100%;
+  height: 100%;
   max-width: 100%;
-  max-height: 88vh;
+  max-height: 100%;
   background: var(--surface);
-  border-radius: 20px;
-  box-shadow: var(--shadow-sheet);
+  border-radius: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 .sheet-header {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -770,7 +771,8 @@ body {
 .sheet-title { margin: 0; font-size: 1.16rem; font-weight: 700; letter-spacing: -0.015em; }
 .sheet-subtitle { margin: 2px 0 0; font-size: 0.82rem; color: var(--ink-secondary); }
 .sheet-close {
-  width: 32px; height: 32px;
+  width: 44px; height: 44px;
+  flex-shrink: 0;
   border-radius: 999px;
   border: none;
   background: var(--surface-grouped);
@@ -781,8 +783,10 @@ body {
 }
 .sheet-close:hover { background: #e5e5ea; color: var(--ink); }
 .sheet-body {
+  flex: 1;
+  min-height: 0;
   padding: 20px 24px 26px;
-  overflow-y: auto;
+  overflow: auto;
 }
 .sheet-section { margin-top: 18px; }
 .sheet-section:first-child { margin-top: 0; }
@@ -988,8 +992,11 @@ body {
 .workshop-dialog-status.ok { color: var(--green-ink); background: var(--green-soft); }
 @media(max-width: 640px) { .workshop-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); } .workshop-dialog .two-col-stack, .workshop-dialog .attrs-grid { grid-template-columns: 1fr; } }
 
-.detail-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; }
+.detail-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .detail-dialog:not([open]) { display: none; }
+.detail-dialog .sheet-header-left { min-width: 0; }
+.detail-dialog .sheet-subtitle { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .detail-dialog .sheet-header { padding: 12px; } .detail-dialog .sheet-body { padding: 12px; } }
 
 /* The regular encyclopedia is also the workshop's selection screen. */
 .catalog-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; color: var(--ink); background: var(--bg); }
