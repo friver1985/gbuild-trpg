@@ -289,7 +289,7 @@
         '<div class="sheet-section">' +
           '<h3>搭載武装・固定機能スペック（行クリックで詳細＆収録キット逆引き）</h3>' +
           (refEntries.length
-            ? '<table class="sheet-table"><thead><tr><th>区分</th><th>名称</th><th>枠／容量</th><th>性能・ダメージダイス・効果</th></tr></thead><tbody>' + equipRows + '</tbody></table>'
+            ? '<div class="sheet-table-wrap"><table class="sheet-table sheet-kit-equipment"><colgroup><col class="equipment-kind-col"><col class="equipment-name-col"><col class="equipment-cost-col"><col></colgroup><thead><tr><th>区分</th><th>名称</th><th>枠／容量</th><th>性能・ダメージダイス・効果</th></tr></thead><tbody>' + equipRows + '</tbody></table></div>'
             : '<p class="muted">付属武装・固定機能なし</p>') +
         '</div>' +
         '<div class="sheet-section">' +
