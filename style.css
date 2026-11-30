@@ -990,3 +990,16 @@ body {
 
 .detail-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; }
 .detail-dialog:not([open]) { display: none; }
+
+/* The regular encyclopedia is also the workshop's selection screen. */
+.catalog-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; color: var(--ink); background: var(--bg); }
+.catalog-dialog::backdrop { background: var(--bg); }
+.catalog-dialog header, .catalog-dialog footer { position: sticky; z-index: 2; background: var(--surface); padding: 12px max(16px, calc((100vw - 1280px) / 2)); display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); }
+.catalog-dialog header { top: 0; }
+.catalog-dialog h2 { font-size: 1rem; margin: 0; }
+.catalog-dialog footer { bottom: 0; border-top: 1px solid var(--border); justify-content: flex-end; }
+#ws-catalog-content, #ws-catalog-status { max-width: 1320px; margin: 0 auto; padding: 16px; }
+#ws-catalog-content .subbar { position: sticky; top: 60px; z-index: 1; background: var(--bg); padding: 8px 0; }
+.catalog-part-button { border: 0; background: transparent; color: var(--blue); cursor: pointer; padding: 4px 0; font: inherit; font-size: .75rem; }
+.catalog-launchers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+[hidden] { display: none !important; }

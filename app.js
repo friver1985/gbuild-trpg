@@ -283,7 +283,7 @@
               '<span class="badge badge-mono">装甲 物' + t.physical + ' / ビ' + t.beam + '</span>' +
               '<span class="badge badge-mono">合計容量 ' + t.capacity + '</span>' +
             '</div>' +
-            (document.querySelector('.workshop-dialog[open]') ? '' : '<button class="btn btn-primary btn-sm" type="button" data-sheet-open-kit="' + esc(k.id) + '">🔧 このキットで製作机を開く</button>') +
+            (state.catalogPick || document.querySelector('.workshop-dialog[open]') ? '' : '<button class="btn btn-primary btn-sm" type="button" data-sheet-open-kit="' + esc(k.id) + '">🔧 このキットで製作机を開く</button>') +
           '</div>' +
         '</div>' +
         '<div class="sheet-section">' +
@@ -447,6 +447,9 @@
   }
 
   function setupEncyclopedia() {
+    $('#enc-availability').addEventListener('change', renderEncResults);
+    $('#enc-max-price').addEventListener('change', renderEncResults);
+    $('#enc-clear-filters').addEventListener('click', clearCatalogFilters);
     $('#enc-tabs').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-enc]');
       if (!btn) return;
@@ -457,6 +460,8 @@
       renderEncResults();
     });
     $('#enc-results').addEventListener('click', (e) => {
+      const pick = e.target.closest('[data-catalog-item]');
+      if (pick) { chooseCatalogItem(pick.dataset.catalogItem, pick.dataset.catalogSide, Number(pick.dataset.catalogDelta || 0)); return; }
       const openWs = e.target.closest('[data-open-kit]');
       if (openWs) { e.stopPropagation(); openKitInWorkshop(openWs.dataset.openKit); return; }
       const eqBtn = e.target.closest('[data-inspect-equip]');
@@ -543,6 +548,7 @@
 
     if (state.activeEnc === 'kits') {
       const kits = Object.values(state.data.kits).filter((k) => {
+        if (!catalogMatchesSelection('kits', k.id)) return false;
         if (state.encEra && k.era !== state.encEra) return false;
         if (state.encWork && k.work !== state.encWork) return false;
         if (state.encHpRank && k.hp_rank !== state.encHpRank) return false;
@@ -550,7 +556,7 @@
         if (!q) return true;
         const hay = [k.id, k.name, k.work, k.era_name || '', '耐久' + k.hp_rank, '装甲' + k.armor_rank, ...k.items.map((i) => eqMap[i] ? eqMap[i].name : i),
           ...slots.flatMap((s) => k.parts[s].functions.map((f) => eqMap[f] ? eqMap[f].name : f))].join(' ').toLowerCase();
-        return hay.includes(q);
+        return catalogSearch(q, hay);
       });
       $('#enc-count').textContent = kits.length + ' / ' + state.data.meta.kits_count + ' キット表示中';
       out.innerHTML = kits.map((k) => {
@@ -575,18 +581,19 @@
           (fixedChips ? '<div class="enc-card-sub mt-sm">固定機能・武装</div><div class="ref-chips">' + fixedChips + '</div>' : '') +
           '<div class="card-actions">' +
             '<button type="button" class="btn btn-secondary btn-sm" data-inspect-kit="' + esc(k.id) + '">詳細・全武装表</button>' +
-            '<button type="button" class="btn btn-primary btn-sm" data-open-kit="' + esc(k.id) + '">製作机で開く</button>' +
+            (state.catalogPick ? catalogChoiceButton('kits', k.id) : '<button type="button" class="btn btn-primary btn-sm" data-open-kit="' + esc(k.id) + '">製作机で開く</button>') +
           '</div>' +
         '</div>';
       }).join('');
     } else if (state.activeEnc === 'equipment') {
       const items = Object.entries(eqMap).filter(([k, e]) => {
+        if (!catalogMatchesSelection('equipment', k)) return false;
         if (state.encKind && e.kind !== state.encKind) return false;
         if (state.encAttr && e.attribute !== state.encAttr) return false;
         if (state.encDiceCat && (!e.dice || e.dice.category !== state.encDiceCat)) return false;
         if (!q) return true;
         const hay = [k, e.name, e.kind, e.attribute || '', e.effect || '', (e.tags || []).join(' '), e.dice ? e.dice.category + ' ' + e.dice.formula : ''].join(' ').toLowerCase();
-        return hay.includes(q);
+        return catalogSearch(q, hay);
       });
       $('#enc-count').textContent = items.length + ' / ' + state.data.meta.equipment_count + ' 装備表示中';
       out.innerHTML = items.map(([eqId, e]) => {
@@ -605,7 +612,7 @@
           '<div class="enc-card-title">' + esc(e.name) + '</div>' +
           '<div class="stat-pills">' + equipBadgesHtml(e) + '</div>' +
           body +
-          (sources.length ? '<div class="enc-card-sub mt-sm">収録キット（' + sources.length + '）</div><div class="ref-chips">' + srcPreview + '</div>' : '') +
+          (sources.length ? '<div class="enc-card-sub mt-sm">収録キット（' + sources.length + '）</div><div class="ref-chips">' + srcPreview + '</div>' : '') + catalogChoiceButton('equipment', eqId) +
         '</div>';
       }).join('');
     } else if (state.activeEnc === 'skills') {
@@ -613,10 +620,11 @@
         ...Object.entries(state.data.fighter_skills).map(([id, s]) => Object.assign({ id, side: 'F' }, s)),
         ...Object.entries(state.data.builder_skills).map(([id, s]) => Object.assign({ id, side: 'B' }, s)),
       ].filter((s) => {
+        if (!catalogMatchesSelection('skills', s.id, s.side)) return false;
         if (state.encSkillSide && s.side !== state.encSkillSide) return false;
         if (state.encSkillLv && String(s.level) !== state.encSkillLv) return false;
         if (!q) return true;
-        return [s.id, s.name, s.type || '', s.effect || '', s.limit || ''].join(' ').toLowerCase().includes(q);
+        return catalogSearch(q, s.id, s.name, s.type, s.effect, s.limit, formatSkillReqBadges(s));
       });
       $('#enc-count').textContent = allSkills.length + ' / ' + state.data.meta.skills_count + ' スキル表示中';
       out.innerHTML = allSkills.map((s) =>
@@ -627,9 +635,13 @@
             (s.type ? '<span class="badge">' + esc(s.type) + '</span>' : '') +
             formatSkillReqBadges(s) +
           '</div>' +
-          renderFeatureSpecHtml(s) +
+          renderFeatureSpecHtml(s) + catalogChoiceButton('skills', s.id, s.side) +
         '</div>'
       ).join('');
+    } else if (state.activeEnc === 'packs') {
+      const packs = Object.entries(state.data.constants.packs).filter(([id, pack]) => catalogMatchesSelection('packs', id) && catalogSearch(q, pack.name, ...pack.items.map((item) => eqMap[item]?.name || item)));
+      $('#enc-count').textContent = packs.length + ' パック表示中';
+      out.innerHTML = packs.map(([id, pack]) => '<div class="card"><div class="enc-card-title">' + esc(pack.name) + '</div><div class="price-tag">' + pack.price.toLocaleString() + '円</div><div class="ref-chips">' + pack.items.map((item) => renderEquipRefChip(item)).join('') + '</div>' + catalogChoiceButton('packs', id) + '</div>').join('');
     } else {
       const spCards = Object.entries(state.data.constants.spirit_commands).map(([, sp]) =>
         '<div class="card">' +
@@ -637,20 +649,149 @@
           renderFeatureSpecHtml(sp) +
         '</div>'
       );
-      const toolCards = Object.entries(state.data.constants.tools).map(([, t]) => {
+      const toolCards = Object.entries(state.data.constants.tools).filter(([id, t]) => catalogMatchesSelection('spirits', id) && catalogSearch(q, t.name, JSON.stringify(t))).map(([id, t]) => {
         const eff = ['hp', 'capacity', 'beam', 'custom'].filter((k) => t[k]).map((k) => ({ hp: '耐久', capacity: '容量', beam: 'ビーム装甲', custom: 'カスタム枠' }[k] + '+' + t[k])).join(' / ');
         return '<div class="card">' +
           '<div class="enc-card-top"><div class="enc-card-title">' + esc(t.name) + '</div><div class="price-tag">' + t.price.toLocaleString() + '円</div></div>' +
           '<div class="stat-pills"><span class="badge badge-green">恒久ツール</span><span class="badge">' + esc(eff) + '</span></div>' +
-          '<div class="enc-card-sub">《常連》取得時は ' + Math.max(100, t.price - 2000).toLocaleString() + '円（2,000円引き）。購入IAP 0。</div>' +
+          '<div class="enc-card-sub">《常連》取得時は ' + Math.max(100, t.price - 2000).toLocaleString() + '円（2,000円引き）。購入IAP 0。</div>' + catalogChoiceButton('spirits', id) +
         '</div>';
       });
-      $('#enc-count').textContent = '切り札 ' + spCards.length + '種・恒久ツール ' + toolCards.length + '種';
-      out.innerHTML = spCards.concat(toolCards).join('');
+      $('#enc-count').textContent = state.catalogPick ? toolCards.length + ' ツール表示中' : '切り札 ' + spCards.length + '種・恒久ツール ' + toolCards.length + '種';
+      out.innerHTML = (state.catalogPick ? [] : spCards.filter((html) => catalogSearch(q, html))).concat(toolCards).join('');
     }
+    if (!out.innerHTML) out.innerHTML = '<p class="muted">該当する候補がありません。「絞込解除」で条件を戻せます。</p>';
   }
 
   /* ==================== TAB 3: BROWSER WORKSHOP ==================== */
+  function catalogSearch(query, ...values) {
+    const norm = (value) => String(value || '').normalize('NFKC').toLowerCase();
+    const text = norm(values.join(' '));
+    return norm(query).trim().split(/\s+/).every((word) => text.includes(word));
+  }
+
+  function clearCatalogFilters() {
+    ['encQuery', 'encEra', 'encWork', 'encHpRank', 'encArmorRank', 'encKind', 'encAttr', 'encDiceCat', 'encSkillSide', 'encSkillLv'].forEach((key) => { state[key] = ''; });
+    $('#enc-search').value = '';
+    $('#enc-availability').value = '';
+    $('#enc-max-price').value = '';
+    renderEncFilters();
+    renderEncResults();
+  }
+
+  function catalogSelected(kind, id, side) {
+    const row = state.wsRow;
+    if (!row) return false;
+    if (kind === 'kits') return state.catalogPick?.slot ? row.build.parts[state.catalogPick.slot] === id : row.build.owned_kits.includes(id);
+    if (kind === 'equipment') return row.build.active.includes(id);
+    if (kind === 'skills') return row.pilot[side === 'F' ? 'fighter_skills' : 'builder_skills'].includes(id);
+    if (kind === 'spirits') return row.pilot.tools.includes(id);
+    return false;
+  }
+
+  function catalogAvailable(kind, id, side) {
+    const row = state.wsRow;
+    if (!row) return true;
+    if (kind === 'equipment') return !!computeAvailableInventory(row)[id];
+    if (kind === 'kits') {
+      const slot = state.catalogPick?.slot;
+      return row.build.owned_kits.includes(id) || !!slot && (row.build.parts[slot] === id || [...row.build.owned_parts, ...row.build.crafted_parts].some((part) => part[0] === id && part[1] === slot) || row.build.enhanced_parts.some((part) => part.kit === id && part.slot === slot));
+    }
+    if (kind === 'skills') {
+      if (catalogSelected(kind, id, side)) return true;
+      const pilot = deepCopy(row.pilot);
+      pilot[side === 'F' ? 'fighter_skills' : 'builder_skills'].push(id);
+      try { GBRules.validatePilot(pilot, row.initial, state.data); return true; } catch (_) { return false; }
+    }
+    return true;
+  }
+
+  function catalogMatchesSelection(kind, id, side) {
+    const availability = $('#enc-availability').value;
+    if (availability === 'selected' && !catalogSelected(kind, id, side)) return false;
+    if (availability === 'available' && !catalogAvailable(kind, id, side)) return false;
+    const price = Number($('#enc-max-price').value || 0);
+    const entry = kind === 'kits' ? state.data.kits[id] : kind === 'packs' ? state.data.constants.packs[id] : kind === 'spirits' ? state.data.constants.tools[id] : null;
+    return !price || !entry || entry.price <= price;
+  }
+
+  function catalogChoiceButton(kind, id, side = '') {
+    if (!state.catalogPick || state.catalogPick.kind !== kind) return '';
+    if (kind === 'equipment' && id === 'gn_drive' && computeAvailableInventory(state.wsRow)[id] > 1) {
+      const count = state.wsRow.build.active.filter((item) => item === id).length;
+      const max = computeAvailableInventory(state.wsRow)[id];
+      return '<div class="card-actions">搭載 ' + count + ' / 所持 ' + max + '基 <button type="button" class="btn btn-secondary" data-catalog-item="gn_drive" data-catalog-delta="-1"' + (count ? '' : ' disabled') + '>1基外す</button><button type="button" class="btn btn-primary" data-catalog-item="gn_drive" data-catalog-delta="1"' + (count < max ? '' : ' disabled') + '>1基追加</button></div>';
+    }
+    const selected = catalogSelected(kind, id, side);
+    const disabled = !selected && ((kind === 'skills' || kind === 'equipment') && !catalogAvailable(kind, id, side) || kind === 'kits' && state.catalogPick.slot && state.wsRow.initial && !catalogAvailable(kind, id, side));
+    const label = kind === 'kits' ? (state.catalogPick.slot ? (selected ? '装着中' : 'この部位に使う') : 'キットを1箱追加') : kind === 'packs' ? 'パックを追加' : selected ? '選択を外す' : '選択する';
+    return '<div class="card-actions"><button type="button" class="btn ' + (selected ? 'btn-secondary' : 'btn-primary') + '" data-catalog-item="' + esc(id) + '" data-catalog-side="' + side + '"' + (disabled ? ' disabled title="所持・取得条件を満たしていません"' : '') + '>' + label + '</button>' + (disabled ? '<span class="muted">所持・取得条件を満たしていません</span>' : '') + '</div>';
+  }
+
+  function chooseCatalogItem(id, side, delta = 0) {
+    const pick = state.catalogPick;
+    if (!pick) return;
+    const row = state.wsRow;
+    const toggle = (values) => values.includes(id) ? values.filter((value) => value !== id) : [...values, id];
+    if (pick.kind === 'kits' && pick.slot) {
+      if (row.initial && !catalogAvailable('kits', id)) return;
+      if (row.build.parts[pick.slot] !== id) { row.build.parts[pick.slot] = id; delete row.build.part_upgrades[pick.slot]; }
+      if (!row.initial && !row.build.owned_kits.includes(id) && !row.build.owned_parts.some((part) => part[0] === id && part[1] === pick.slot)) row.build.owned_parts.push([id, pick.slot]);
+    } else if (pick.kind === 'kits') row.build.owned_kits.push(id);
+    else if (pick.kind === 'equipment') {
+      if (!catalogSelected('equipment', id) && !catalogAvailable('equipment', id)) return;
+      if (id === 'gn_drive' && delta) {
+        const count = row.build.active.filter((item) => item === id).length;
+        const next = Math.max(0, Math.min(computeAvailableInventory(row)[id] || 0, count + delta));
+        row.build.active = row.build.active.filter((item) => item !== id).concat(Array(next).fill(id));
+      } else row.build.active = toggle(row.build.active);
+      if (!row.build.active.includes(id)) { delete row.build.custom[id]; if (row.build.dedicated === id) row.build.dedicated = null; }
+    } else if (pick.kind === 'skills') {
+      if (!catalogSelected('skills', id, side) && !catalogAvailable('skills', id, side)) return;
+      const key = side === 'F' ? 'fighter_skills' : 'builder_skills'; row.pilot[key] = toggle(row.pilot[key]);
+    } else if (pick.kind === 'spirits') row.pilot.tools = toggle(row.pilot.tools);
+    else if (pick.kind === 'packs') row.build.extra_items.push(...state.data.constants.packs[id].items);
+    renderWorkshop();
+    renderEncResults();
+    $('#ws-catalog-status').textContent = $('#ws-status-banner').textContent;
+  }
+
+  function setupCatalogPicker() {
+    let original, previous, previousAvailability, previousPrice;
+    const dialog = $('#ws-catalog');
+    const panel = $('#tab-encyclopedia');
+    function finish(apply) {
+      if (!state.catalogPick) return;
+      if (!apply) { Object.keys(state.wsRow).forEach((key) => delete state.wsRow[key]); Object.assign(state.wsRow, original); }
+      state.catalogPick = null;
+      $('#enc-home').after(panel);
+      panel.classList.remove('active');
+      Object.assign(state, previous);
+      $('#enc-search').value = state.encQuery;
+      $('#enc-availability').value = previousAvailability;
+      $('#enc-max-price').value = previousPrice;
+      document.querySelectorAll('#enc-tabs [data-enc]').forEach((button) => { button.hidden = false; });
+      dialog.close(); renderWorkshop(); selectEncTab(state.activeEnc);
+    }
+    function open(kind, slot) {
+      original = deepCopy(state.wsRow);
+      previous = Object.fromEntries(Object.entries(state).filter(([key]) => key.startsWith('enc') || key === 'activeEnc'));
+      previousAvailability = $('#enc-availability').value; previousPrice = $('#enc-max-price').value;
+      state.catalogPick = { kind, slot };
+      $('#ws-catalog-title').textContent = slot ? state.data.constants.slot_names[slot] + 'の部位を図鑑から選ぶ' : {kits:'キットを図鑑から追加', skills:'スキルを図鑑から選ぶ', equipment:'装備を図鑑から選ぶ', spirits:'ツールを図鑑から選ぶ', packs:'追加パックを図鑑から選ぶ'}[kind];
+      $('#ws-catalog-content').append(panel); panel.classList.add('active');
+      state.activeEnc = kind; clearCatalogFilters();
+      if (kind === 'equipment' || slot && state.wsRow.initial) $('#enc-availability').value = 'available';
+      document.querySelectorAll('#enc-tabs [data-enc]').forEach((button) => { button.hidden = button.dataset.enc !== kind; });
+      selectEncTab(kind); $('#ws-catalog-status').textContent = $('#ws-status-banner').textContent; dialog.showModal();
+    }
+    document.querySelectorAll('[data-catalog-pick]').forEach((button) => button.addEventListener('click', () => open(button.dataset.catalogPick)));
+    $('#ws-parts-overview').onclick = (e) => { const button = e.target.closest('[data-catalog-slot]'); if (button) open('kits', button.dataset.catalogSlot); };
+    $('#ws-catalog-cancel').addEventListener('click', () => finish(false));
+    $('#ws-catalog-apply').addEventListener('click', () => finish(true));
+    dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(false); });
+  }
+
   function openKitInWorkshop(kitId) {
     state.wsParty = null;
     $('#ws-party-select').innerHTML = '<option value="0">PC1</option>';
@@ -700,15 +841,11 @@
 
   function setupWorkshop() {
     setupWorkshopDialogs();
+    setupCatalogPicker();
+    $('#ws-clear-pack-items').addEventListener('click', () => { state.wsRow.build.extra_items = []; renderWorkshop(); });
     const exSel = $('#ws-example-select');
     exSel.innerHTML = state.data.examples
       .map((ex, idx) => '<option value="' + idx + '">' + esc(ex.pilot.name) + ' — ' + esc(ex.build.name) + '</option>')
-      .join('');
-
-    const kitSel = $('#ws-add-kit-select');
-    kitSel.innerHTML = Object.values(state.data.kits)
-      .sort((a, b) => a.price - b.price || a.name.localeCompare(b.name, 'ja'))
-      .map((k) => '<option value="' + esc(k.id) + '">' + esc(k.name) + '（' + k.price.toLocaleString() + '円）</option>')
       .join('');
 
     state.wsRow = deepCopy(state.data.examples[0]);
@@ -727,22 +864,6 @@
     });
     $('#ws-pilot-name').addEventListener('input', (e) => { state.wsRow.pilot.name = e.target.value; updateWorkshopSummary(); });
     $('#ws-build-name').addEventListener('input', (e) => { state.wsRow.build.name = e.target.value; updateWorkshopSummary(); });
-    $('#ws-f-skill-filter').addEventListener('input', () => renderSkillPickers());
-    $('#ws-b-skill-filter').addEventListener('input', () => renderSkillPickers());
-
-    $('#ws-add-kit-btn').addEventListener('click', () => {
-      const kid = kitSel.value;
-      if (!kid) return;
-      state.wsRow.build.owned_kits.push(kid);
-      renderWorkshop();
-    });
-    $('#ws-apply-all-parts-btn').addEventListener('click', () => {
-      const kid = kitSel.value;
-      if (!kid) return;
-      if (!state.wsRow.build.owned_kits.includes(kid)) state.wsRow.build.owned_kits.push(kid);
-      for (const sl of state.data.constants.slots) state.wsRow.build.parts[sl] = kid;
-      renderWorkshop();
-    });
 
     $('#ws-export-json').addEventListener('click', () => {
       const rows = state.wsParty || [state.wsRow];
@@ -873,7 +994,7 @@
     $('#ws-parts-overview').innerHTML = state.data.constants.slots.map((slot) => {
       const kit = state.data.kits[row.build.parts[slot]];
       const upgrades = Object.values(row.build.part_upgrades[slot] || {}).reduce((a, b) => a + b, 0);
-      return '<div><span class="sheet-field-label">' + esc(state.data.constants.slot_names[slot]) + '</span><strong>' + esc(kit ? kit.name : row.build.parts[slot]) + (upgrades ? ' ＋' + upgrades : '') + '</strong></div>';
+      return '<div><span class="sheet-field-label">' + esc(state.data.constants.slot_names[slot]) + '</span><strong>' + esc(kit ? kit.name : row.build.parts[slot]) + (upgrades ? ' ＋' + upgrades : '') + '</strong><button type="button" class="catalog-part-button" data-catalog-slot="' + slot + '">図鑑から変更</button></div>';
     }).join('');
   }
 
@@ -915,42 +1036,6 @@
       .map(([label, selected, catalog]) => '<div><div class="sheet-field-label">' + label + '</div>' +
         (selected.map((id) => { const sk = catalog[id]; return '<div class="sheet-skill"><strong>' + esc(sk ? sk.name : id) + '</strong>' +
           (sk ? '<span class="skill-desc">' + esc(sk.effect) + '</span>' : '') + '</div>'; }).join('') || '<span class="muted">未取得</span>') + '</div>').join('');
-    const fSum = p.fighter.reduce((a, b) => a + b, 0);
-    const bSum = p.builder.reduce((a, b) => a + b, 0);
-    $('#ws-f-skill-quota').textContent = p.fighter_skills.length + ' / ' + Math.floor(fSum / 3) + ' 枠';
-    $('#ws-b-skill-quota').textContent = p.builder_skills.length + ' / ' + Math.floor(bSum / 3) + ' 枠';
-
-    const buildList = (el, catalog, selected, query, side) => {
-      const q = (query || '').trim().toLowerCase();
-      const entries = Object.entries(catalog).filter(([id, sk]) =>
-        !q || (sk.name + ' ' + sk.effect + ' ' + (sk.type || '') + ' ' + id).toLowerCase().includes(q)
-      );
-      el.innerHTML = entries.map(([id, sk]) => {
-        const checked = selected.includes(id);
-        return '<label class="skill-item' + (checked ? ' checked' : '') + '">' +
-          '<input type="checkbox" data-skill="' + side + ':' + esc(id) + '"' + (checked ? ' checked' : '') + '>' +
-          '<div><strong>《' + esc(sk.name) + '》</strong> <span class="badge">Lv' + sk.level + '</span>' +
-          (sk.type ? ' <span class="badge">' + esc(sk.type) + '</span>' : '') +
-          (formatSkillReqBadges(sk) ? ' ' + formatSkillReqBadges(sk) : '') +
-          '<span class="skill-desc">' + esc(sk.effect) + '</span></div>' +
-        '</label>';
-      }).join('');
-      el.onchange = (e) => {
-        const cb = e.target.closest('[data-skill]');
-        if (!cb) return;
-        const [sd, id] = cb.dataset.skill.split(':');
-        const list = sd === 'f' ? state.wsRow.pilot.fighter_skills : state.wsRow.pilot.builder_skills;
-        if (cb.checked && !list.includes(id)) list.push(id);
-        else if (!cb.checked) {
-          const i = list.indexOf(id);
-          if (i !== -1) list.splice(i, 1);
-        }
-        renderWorkshop();
-      };
-    };
-
-    buildList($('#ws-f-skills'), state.data.fighter_skills, p.fighter_skills, $('#ws-f-skill-filter').value, 'f');
-    buildList($('#ws-b-skills'), state.data.builder_skills, p.builder_skills, $('#ws-b-skill-filter').value, 'b');
   }
 
   function renderOwnedKitsAndPacks() {
@@ -977,62 +1062,13 @@
       if (insp) openKitSheet(insp.dataset.inspectKit);
     };
 
-    const packsEl = $('#ws-packs');
-    packsEl.innerHTML = Object.entries(state.data.constants.packs).map(([pk, pData]) => {
-      const itemText = pData.items.map((it) => state.data.equipment[it] ? state.data.equipment[it].name : it).join('・');
-      return '<div class="check-row"><div><strong>' + esc(pData.name) + '</strong>（' + pData.price + '円）<div class="enc-card-sub">' + esc(itemText) + '</div></div>' +
-        '<div><button type="button" class="btn btn-secondary btn-sm" data-add-pack="' + esc(pk) + '">＋追加</button></div></div>';
-    }).join('');
-    if (row.build.extra_items.length > 0) {
-      packsEl.innerHTML += '<div class="check-row"><div>追加品：' +
-        row.build.extra_items.map((it) => esc(state.data.equipment[it] ? state.data.equipment[it].name : it)).join(' / ') +
-        '</div><button type="button" class="btn btn-secondary btn-sm" id="ws-clear-extras">クリア</button></div>';
-    }
-    packsEl.onclick = (e) => {
-      const addBtn = e.target.closest('[data-add-pack]');
-      if (addBtn) {
-        const pack = state.data.constants.packs[addBtn.dataset.addPack];
-        row.build.extra_items.push(...pack.items);
-        renderWorkshop();
-        return;
-      }
-      if (e.target.id === 'ws-clear-extras') {
-        row.build.extra_items = [];
-        renderWorkshop();
-      }
-    };
-
-    const toolsEl = $('#ws-tools');
-    const bSkills = row.pilot.builder_skills || [];
-    toolsEl.innerHTML = Object.entries(state.data.constants.tools).map(([tk, t]) => {
-      const checked = (row.pilot.tools || []).includes(tk);
-      const price = GBRules.toolPrice(bSkills, t.price, state.data.constants);
-      return '<label class="check-row"><span><input type="checkbox" data-tool="' + esc(tk) + '"' + (checked ? ' checked' : '') + '> ' +
-        esc(t.name) + '</span><span class="price-tag">' + price.toLocaleString() + '円</span></label>';
-    }).join('');
-    toolsEl.onchange = (e) => {
-      const cb = e.target.closest('[data-tool]');
-      if (!cb) return;
-      const tk = cb.dataset.tool;
-      if (cb.checked && !row.pilot.tools.includes(tk)) row.pilot.tools.push(tk);
-      else if (!cb.checked) row.pilot.tools = row.pilot.tools.filter((x) => x !== tk);
-      renderWorkshop();
-    };
   }
 
   function renderPartsEditor() {
     const row = state.wsRow;
     const grid = $('#ws-parts-grid');
-    const candidateKits = row.initial
-      ? Array.from(new Set(row.build.owned_kits.concat(Object.values(row.build.parts))))
-      : Object.keys(state.data.kits);
-
     grid.innerHTML = state.data.constants.slots.map((sl) => {
       const curKit = row.build.parts[sl];
-      const opts = candidateKits.map((kid) => {
-        const k = state.data.kits[kid];
-        return '<option value="' + esc(kid) + '"' + (kid === curKit ? ' selected' : '') + '>' + esc(k ? k.name : kid) + '</option>';
-      }).join('');
       const pInfo = state.data.kits[curKit] ? state.data.kits[curKit].parts[sl] : null;
       const fnChips = pInfo && pInfo.functions.length
         ? '<div class="ref-chips">' + pInfo.functions.map((f) => renderEquipRefChip(f)).join('') + '</div>'
@@ -1054,7 +1090,7 @@
         : '';
       return '<div class="part-box" data-slot="' + sl + '">' +
         '<label><span>' + esc(state.data.constants.slot_names[sl]) + '</span><span class="badge badge-mono">' + esc(badgeTxt) + '</span></label>' +
-        '<select data-part-slot="' + sl + '">' + opts + '</select>' +
+        '<strong>' + esc(state.data.kits[curKit]?.name || curKit) + '</strong>' +
         fnChips +
         upgHtml +
       '</div>';
@@ -1065,19 +1101,6 @@
       if (eqBtn) openEquipSheet(eqBtn.dataset.inspectEquip);
     };
     grid.onchange = (e) => {
-      const sel = e.target.closest('[data-part-slot]');
-      if (sel) {
-        const sl = sel.dataset.partSlot;
-        row.build.parts[sl] = sel.value;
-        delete row.build.part_upgrades[sl];
-        if (!row.initial && !row.build.owned_kits.includes(sel.value)) {
-          if (!row.build.owned_parts.some((p) => p[0] === sel.value && p[1] === sl)) {
-            row.build.owned_parts.push([sel.value, sl]);
-          }
-        }
-        renderWorkshop();
-        return;
-      }
       const upg = e.target.closest('[data-upg]');
       if (upg) {
         const [sl, stat] = upg.dataset.upg.split(':');
@@ -1120,73 +1143,6 @@
 
   function renderEquipmentAndCustom() {
     const row = state.wsRow;
-    const inv = computeAvailableInventory(row);
-    const activeCounts = {};
-    for (const k of row.build.active) activeCounts[k] = (activeCounts[k] || 0) + 1;
-
-    const eqEl = $('#ws-active-equip');
-    const keys = Object.keys(inv).sort((a, b) => {
-      const ea = state.data.equipment[a];
-      const eb = state.data.equipment[b];
-      const order = { shooting: 0, melee: 1, shield: 2, feature: 3 };
-      return (order[ea.kind] - order[eb.kind]) || ea.name.localeCompare(eb.name, 'ja');
-    });
-
-    eqEl.innerHTML = keys.map((k) => {
-      const eq = state.data.equipment[k];
-      const curCnt = activeCounts[k] || 0;
-      const on = curCnt > 0;
-      const diceStr = eq.dice ? eq.dice.formula : '';
-      const multiGn = k === 'gn_drive' && inv[k] > 1;
-      const controlHtml = multiGn
-        ? '<select data-eq-count="' + esc(k) + '" style="width:auto;min-width:68px;padding:2px 6px">' +
-            Array.from({ length: inv[k] + 1 }, (_, n) => '<option value="' + n + '"' + (curCnt === n ? ' selected' : '') + '>' + n + '基</option>').join('') +
-          '</select>'
-        : '<input type="checkbox" data-eq="' + esc(k) + '"' + (on ? ' checked' : '') + '>';
-      return '<div class="equip-item' + (on ? ' checked' : '') + '">' +
-        '<label class="equip-item-main">' +
-          controlHtml +
-          '<div><strong>' + esc(eq.name) + '</strong> ' +
-          ((eq.hands || 0) > 0
-            ? '<span class="badge badge-amber badge-mono">武器枠' + eq.hands + '</span>'
-            : '<span class="badge badge-mono">機能容' + eq.capacity + (multiGn ? '/基' : '') + '</span>') +
-          (diceStr ? ' <span class="badge badge-red badge-mono">' + esc(diceStr) + '</span>' : '') +
-          (eq.ability_slot ? ' <span class="badge badge-indigo">' + esc(state.data.constants.ability_slots[eq.ability_slot].name) + '</span>' : '') +
-          '<div class="enc-card-sub">' + (eq.kind === 'shooting' || eq.kind === 'melee'
-            ? '期待' + eq.damage + ' / 命中' + formatSigned(eq.accuracy || 0) + ' / 射程' + eq.minimum + '-' + eq.maximum + ' / ' + eq.ap + 'AP'
-            : eq.kind === 'shield' ? '軽減' + eq.power + ' / 耐久' + eq.durability + ((eq.tags || []).includes('rack') ? ' / ラック付き（予備+1）' : '') + ((eq.tags || []).includes('hybrid_shield') ? ' / ガトリング射撃兼任・回避-1' : '') : esc(eq.effect || '')) +
-          '</div></div>' +
-        '</label>' +
-        '<button type="button" class="info-btn" data-inspect-equip="' + esc(k) + '" title="装備詳細を見る">i</button>' +
-      '</div>';
-    }).join('') || '<span class="muted">使用可能な装備がありません</span>';
-
-    eqEl.onclick = (e) => {
-      const info = e.target.closest('[data-inspect-equip]');
-      if (info) openEquipSheet(info.dataset.inspectEquip);
-    };
-    eqEl.onchange = (e) => {
-      const selCnt = e.target.closest('[data-eq-count]');
-      if (selCnt) {
-        const k = selCnt.dataset.eqCount;
-        const n = Math.max(0, parseInt(selCnt.value, 10) || 0);
-        row.build.active = row.build.active.filter((x) => x !== k);
-        for (let i = 0; i < n; i++) row.build.active.push(k);
-        renderWorkshop();
-        return;
-      }
-      const cb = e.target.closest('[data-eq]');
-      if (!cb) return;
-      const k = cb.dataset.eq;
-      if (cb.checked && !row.build.active.includes(k)) row.build.active.push(k);
-      else if (!cb.checked) {
-        row.build.active = row.build.active.filter((x) => x !== k);
-        delete row.build.custom[k];
-        if (row.build.dedicated === k) row.build.dedicated = null;
-      }
-      renderWorkshop();
-    };
-
     const custEl = $('#ws-custom-list');
     const customTargets = Array.from(new Set(row.build.active)).filter((k) => {
       const eq = state.data.equipment[k];
@@ -1263,7 +1219,6 @@
       banner.textContent = '✓ ルール適合・出撃可能 — 武器枠 ' + st.used_hands + '/' + (st.hand_slots + st.reserve_slots) +
         '（手' + st.hand_slots + '＋予備' + st.reserve_slots + '） ／ 機能容量 ' + st.used_capacity + '/' + st.capacity +
         ' ／ カスタム ' + st.custom_spent + '/' + st.custom_budget + budgetTxt;
-      $('#ws-cap-badge').textContent = '武器枠 ' + st.used_hands + '/' + (st.hand_slots + st.reserve_slots) + ' ・ 機能容 ' + st.used_capacity + '/' + st.capacity;
       $('#ws-custom-badge').textContent = 'カスタム ' + st.custom_spent + ' / ' + st.custom_budget;
 
       const weaponsHtml = Object.values(st.equipment)
