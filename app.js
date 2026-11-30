@@ -864,6 +864,10 @@
 
   function renderSkillPickers() {
     const p = state.wsRow.pilot;
+    $('#ws-selected-skills').innerHTML = [['ファイター', p.fighter_skills, state.data.fighter_skills], ['ビルダー', p.builder_skills, state.data.builder_skills]]
+      .map(([label, selected, catalog]) => '<div><div class="sheet-field-label">' + label + '</div>' +
+        (selected.map((id) => { const sk = catalog[id]; return '<div class="sheet-skill"><strong>' + esc(sk ? sk.name : id) + '</strong>' +
+          (sk ? '<span class="skill-desc">' + esc(sk.effect) + '</span>' : '') + '</div>'; }).join('') || '<span class="muted">未取得</span>') + '</div>').join('');
     const fSum = p.fighter.reduce((a, b) => a + b, 0);
     const bSum = p.builder.reduce((a, b) => a + b, 0);
     $('#ws-f-skill-quota').textContent = p.fighter_skills.length + ' / ' + Math.floor(fSum / 3) + ' 枠';
@@ -904,6 +908,10 @@
 
   function renderOwnedKitsAndPacks() {
     const row = state.wsRow;
+    $('#ws-owned-extras').innerHTML = '<div class="sheet-field-label">追加装備・恒久ツール</div>' +
+      ([...(row.pilot.tools || []).map((id) => state.data.constants.tools[id]?.name || id),
+        ...Object.entries((row.build.extra_items || []).reduce((all, id) => { all[id] = (all[id] || 0) + 1; return all; }, {})).map(([id, n]) => (state.data.equipment[id]?.name || id) + (n > 1 ? ' ×' + n : ''))]
+        .map((name) => '<span class="badge">' + esc(name) + '</span>').join(' ') || '<span class="muted">なし</span>');
     const kitsEl = $('#ws-owned-kits');
     kitsEl.innerHTML = row.build.owned_kits.map((kid, idx) => {
       const k = state.data.kits[kid];
@@ -1219,12 +1227,13 @@
           const formulaStr = e.dice
             ? (e.dice.count + 'd' + e.dice.sides + ((totalDmg - e.dice.mean) > 0 ? '+' + (totalDmg - e.dice.mean) : (totalDmg - e.dice.mean) < 0 ? String(totalDmg - e.dice.mean) : ''))
             : String(totalDmg);
-          return '<div class="weapon-preview"><strong>' + esc(e.name) + '</strong><br>' +
-            '命中 <code>2d6' + formatSigned(hitMod) + '</code> ／ ダメージ <code>' + esc(formulaStr) + '</code>（期待' + totalDmg + (ovDmg ? '・超過+' + ovDmg : '') + '）<br>' +
-            '射程 ' + e.minimum + '〜' + e.maximum + ' ／ ' + e.ap + 'AP' +
-            ((e.tags || []).includes('spread') ? ' ／ <strong style="color:#c92a2a">散弾:装甲2倍</strong>' : '') +
-            '</div>';
-        }).join('') || '<div class="muted">武装未選択</div>';
+          return '<tr><th scope="row">' + esc(e.name) + ((e.tags || []).includes('spread') ? '<small>散弾：装甲2倍</small>' : '') + '</th>' +
+            '<td>2d6' + formatSigned(hitMod) + '</td><td>' + esc(formulaStr) + '</td><td>' + e.minimum + '–' + e.maximum + '</td><td>' + e.ap + '</td></tr>';
+        }).join('');
+      const features = Object.entries(st.equipment).filter(([, e]) => e.kind === 'feature');
+      $('#ws-equipped-summary').innerHTML = (weaponsHtml ? '<div class="sheet-table-wrap"><table class="sheet-weapons"><thead><tr><th>武装</th><th>命中</th><th>被害</th><th>射程</th><th>AP</th></tr></thead><tbody>' + weaponsHtml + '</tbody></table></div>' : '<p class="muted">武装未選択</p>') +
+        (features.length ? '<div class="sheet-field-label">搭載機能</div><div class="stat-pills">' + features.map(([id, e]) => '<button type="button" class="badge sheet-feature" data-inspect-equip="' + esc(id) + '">' + esc(e.name) + '</button>').join('') + '</div>' : '');
+      $('#ws-equipped-summary').onclick = (e) => { const button = e.target.closest('[data-inspect-equip]'); if (button) openEquipSheet(button.dataset.inspectEquip); };
 
       const sh = st.shield_key ? st.equipment[st.shield_key] : null;
       const ovHp = (st.armor_overflow || 0) * 2;
@@ -1265,13 +1274,12 @@
           '<span class="badge badge-mono">救援 ' + st.rescue + '</span>' +
         '</div>' +
         (sysPills.length ? '<div class="stat-pills mt-sm">' + sysPills.join('') + '</div>' : '') +
-        (sh ? '<div class="enc-card-sub mt-sm"><strong>盾：</strong>' + esc(sh.name) + '（軽減 ' + (sh.power + st.guard) + ' / 耐久 ' + sh.durability + ((sh.tags || []).includes('rack') ? ' / ラック予備+1' : '') + (st.shield_key === 'gatling_shield' ? ' / 回避-1・パージ可' : '') + '）</div>' : '') +
-        '<div class="sub-heading mt-md"><span>搭載武装とダメージダイス</span></div>' +
-        '<div class="summary-list">' + weaponsHtml + '</div>';
+        (sh ? '<div class="enc-card-sub mt-sm"><strong>盾：</strong>' + esc(sh.name) + '（軽減 ' + (sh.power + st.guard) + ' / 耐久 ' + sh.durability + ((sh.tags || []).includes('rack') ? ' / ラック予備+1' : '') + (st.shield_key === 'gatling_shield' ? ' / 回避-1・パージ可' : '') + '）</div>' : '');
     } catch (err) {
       banner.className = 'status-banner err';
       banner.textContent = '⚠ ルールエラー：' + err.message;
       panel.innerHTML = '<p class="muted">上のルールエラーを解消すると最終スペックが表示されます。</p>';
+      $('#ws-equipped-summary').innerHTML = '<p class="muted">' + (state.wsRow.build.active || []).map((id) => esc(state.data.equipment[id]?.name || id)).join(' / ') + '</p><p class="muted">ルールエラーを解消すると命中・被害が表示されます。</p>';
     }
   }
 

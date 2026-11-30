@@ -902,3 +902,62 @@ body {
 .feat-tag-indigo { background: rgba(88, 86, 214, 0.13); color: #4338ca; }
 .feat-tag-green { background: rgba(22, 163, 74, 0.12); color: #15803d; }
 .feat-tag-slate { background: rgba(100, 116, 139, 0.13); color: #475569; }
+
+/* Character sheet: keep the chosen values together; open catalogs only to edit. */
+.character-sheet { grid-template-columns: minmax(270px, .85fr) minmax(0, 1.4fr); gap: 12px; grid-template-areas: "pilot stats" "skills parts" "inventory equipment"; }
+.character-sheet .workshop-main { display: contents; }
+.sheet-identity { grid-area: pilot; }
+.sheet-skills { grid-area: skills; }
+.sheet-inventory { grid-area: inventory; }
+.sheet-parts { grid-area: parts; }
+.sheet-equipment { grid-area: equipment; }
+.character-sheet .workshop-sidebar { grid-area: stats; min-width: 0; }
+.character-sheet .card { padding: 16px; min-width: 0; border-radius: 12px; }
+.character-sheet .card-heading { font-size: .96rem; margin-bottom: 12px; border-bottom: 2px solid var(--ink); padding-bottom: 7px; }
+.character-sheet .sticky-card { position: static; max-height: none; overflow: visible; }
+.character-sheet .form-row.two-col { grid-template-columns: 1fr; gap: 6px; }
+.character-sheet .field { gap: 2px; }
+.character-sheet .field input { padding: 5px 9px; }
+.character-sheet .attrs-grid { grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.character-sheet .attr-group { padding: 8px; border-radius: 6px; }
+.character-sheet .attr-header { flex-wrap: wrap; gap: 3px; font-size: .78rem; }
+.character-sheet .attr-header .badge { font-size: .68rem; padding: 1px 4px; }
+.character-sheet .stepper-row { flex-wrap: wrap; font-size: .82rem; }
+.character-sheet .stepper-ctrl { gap: 3px; }
+.character-sheet .stepper-ctrl button { width: 25px; height: 27px; }
+.character-sheet .stepper-val { width: 20px; }
+.sheet-skill-list { display: grid; gap: 12px; }
+.sheet-field-label { color: var(--ink-secondary); font-size: .73rem; font-weight: 700; margin: 6px 0; }
+.sheet-skill { padding: 5px 0; font-size: .84rem; }
+.sheet-skill + .sheet-skill { border-top: 1px solid var(--hairline); }
+.sheet-skill .skill-desc { line-height: 1.5; }
+.sheet-editor { border-top: 1px solid var(--border); margin-top: 12px; }
+.sheet-editor > summary { cursor: pointer; padding: 9px 0; color: var(--blue); font-size: .8rem; font-weight: 600; }
+.sheet-editor[open] > summary { margin-bottom: 8px; }
+.character-sheet .two-col-stack { grid-template-columns: 1fr; }
+.character-sheet .ms-hangar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "head body" "right_arm left_arm" "legs backpack"; gap: 7px; }
+.character-sheet .part-box { padding: 8px; border-radius: 6px; }
+.character-sheet .part-box label { flex-wrap: wrap; gap: 3px; margin-bottom: 4px; }
+.character-sheet .part-box select { min-width: 0; font-size: .76rem; }
+.character-sheet .part-box .badge { font-size: .65rem; padding: 1px 4px; }
+.character-sheet .part-box .ref-chips { margin-top: 4px; gap: 3px; }
+.character-sheet .part-box .ref-chip { font-size: .68rem; }
+.character-sheet .chip { font-size: .76rem; padding: 3px 8px; }
+.character-sheet .summary-kpi { gap: 6px; margin-bottom: 8px; }
+.character-sheet .kpi-box { padding: 7px; border-radius: 6px; }
+.character-sheet .kpi-val { font-size: 1.25rem; }
+.sheet-table-wrap { overflow-x: auto; }
+.sheet-weapons { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.sheet-weapons th, .sheet-weapons td { padding: 7px 5px; border-bottom: 1px solid var(--border); text-align: left; }
+.sheet-weapons thead { color: var(--ink-secondary); font-size: .7rem; }
+.sheet-weapons td { font-family: var(--mono); white-space: nowrap; }
+.sheet-weapons th small { display: block; font-weight: 400; color: var(--red-ink); }
+.sheet-feature { border: 1px solid var(--border); cursor: pointer; }
+.sheet-feature:hover { color: var(--blue); border-color: var(--blue); }
+#tab-workshop .status-banner { padding: 8px 12px; font-size: .78rem; margin-bottom: 12px; }
+#tab-workshop .workshop-toolbar { padding: 10px 12px; gap: 8px; margin-bottom: 10px; }
+#tab-workshop .workshop-toolbar .btn, #tab-workshop .workshop-toolbar select { font-size: .78rem; padding: 6px 9px; }
+@media (max-width: 640px) {
+  .character-sheet { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pilot" "stats" "skills" "parts" "equipment" "inventory"; }
+  .character-sheet .card { padding: 12px; }
+}
