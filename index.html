@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <title>ガンプラチームバトルTRPG α — ルール・図鑑・製作机・ユドナリウム出力</title>
-  <link rel="stylesheet" href="./style.css?v=fe6528a1">
+  <link rel="stylesheet" href="./style.css?v=5e7c8ac4">
 </head>
 <body>
   <header class="site-header">
@@ -103,7 +103,105 @@
           <!-- 1. パイロット・基礎能力 -->
           <section class="card sheet-identity">
             <h2 class="card-heading">パイロット</h2>
-            <div class="form-row two-col">
+            <div id="ws-pilot-overview"></div>
+            <button type="button" class="sheet-edit-button" data-workshop-dialog="ws-edit-pilot">名前・能力を変更</button>
+          </section>
+
+          <!-- 2. スキル -->
+          <section class="card sheet-skills">
+            <h2 class="card-heading">取得スキル</h2>
+            <div id="ws-selected-skills" class="sheet-skill-list"></div>
+            <button type="button" class="sheet-edit-button" data-workshop-dialog="ws-edit-0">スキルを変更</button>
+          </section>
+
+          <!-- 3. 所持キット・パック・ツール -->
+          <section class="card sheet-inventory">
+            <h2 class="card-heading">所持品</h2>
+            <div id="ws-owned-kits" class="chip-list"></div>
+            <div id="ws-owned-extras" class="sheet-owned-extras"></div>
+            <button type="button" class="sheet-edit-button" data-workshop-dialog="ws-edit-1">キット・パック・ツールを追加</button>
+          </section>
+
+          <!-- 4. 6部位構成 -->
+          <section class="card sheet-parts">
+            <h2 class="card-heading">機体構成 · 6部位</h2>
+            <div id="ws-parts-overview" class="sheet-part-list"></div><button type="button" class="sheet-edit-button" data-workshop-dialog="ws-edit-parts">部位・強化を変更</button>
+          </section>
+
+          <!-- 5. 使用装備・カスタム -->
+          <section class="card sheet-equipment">
+            <h2 class="card-heading">武装・機能</h2>
+            <div id="ws-equipped-summary"></div>
+            <button type="button" class="sheet-edit-button" data-workshop-dialog="ws-edit-2">装備を変更</button>
+            <button type="button" class="sheet-edit-button" data-workshop-dialog="ws-edit-3">カスタム・特殊設定</button>
+          </section>
+        </div>
+
+        <!-- サイドバー：ライブ計算プレビュー -->
+        <aside class="workshop-sidebar">
+          <div class="card sticky-card">
+            <h2 class="card-heading">戦闘データ</h2>
+            <div id="ws-summary-panel"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+<dialog id="ws-edit-0" class="workshop-dialog" aria-labelledby="ws-edit-0-title"><header><h2 id="ws-edit-0-title">スキルを変更</h2><button type="button" class="dialog-close" data-workshop-cancel aria-label="閉じる">×</button></header><div class="workshop-dialog-body">
+            <div class="two-col-stack">
+              <div>
+                <div class="sub-heading">
+                  <span>ファイタースキル</span>
+                  <span id="ws-f-skill-quota" class="badge"></span>
+                </div>
+                <input type="search" id="ws-f-skill-filter" class="mini-search" placeholder="ファイタースキル絞込...">
+                <div id="ws-f-skills" class="skill-picker"></div>
+              </div>
+              <div>
+                <div class="sub-heading">
+                  <span>ビルダースキル</span>
+                  <span id="ws-b-skill-quota" class="badge"></span>
+                </div>
+                <input type="search" id="ws-b-skill-filter" class="mini-search" placeholder="ビルダースキル絞込...">
+                <div id="ws-b-skills" class="skill-picker"></div>
+              </div>
+            </div>
+            </div><p class="workshop-dialog-status" aria-live="polite"></p><footer><button type="button" class="btn btn-secondary" data-workshop-cancel>キャンセル</button><button type="button" class="btn btn-primary" data-workshop-apply>変更を反映</button></footer></dialog>
+<dialog id="ws-edit-1" class="workshop-dialog" aria-labelledby="ws-edit-1-title"><header><h2 id="ws-edit-1-title">キット・パック・ツールを追加</h2><button type="button" class="dialog-close" data-workshop-cancel aria-label="閉じる">×</button></header><div class="workshop-dialog-body"><div id="ws-edit-owned-kits" class="chip-list"></div>
+            <div class="form-row">
+              <select id="ws-add-kit-select" style="flex:1; min-width:220px;"></select>
+              <button class="btn btn-primary" id="ws-add-kit-btn">＋ キット追加</button>
+              <button class="btn btn-secondary" id="ws-apply-all-parts-btn" title="選択中のキットで6部位を統一する">6部位一括適用</button>
+            </div>
+            <div class="two-col-stack mt-md">
+              <div>
+                <div class="sub-heading"><span>追加パック（初期購入可）</span></div>
+                <div id="ws-packs" class="check-grid"></div>
+              </div>
+              <div>
+                <div class="sub-heading"><span>恒久ツール</span></div>
+                <div id="ws-tools" class="check-grid"></div>
+              </div>
+            </div>
+            </div><p class="workshop-dialog-status" aria-live="polite"></p><footer><button type="button" class="btn btn-secondary" data-workshop-cancel>キャンセル</button><button type="button" class="btn btn-primary" data-workshop-apply>変更を反映</button></footer></dialog>
+<dialog id="ws-edit-2" class="workshop-dialog" aria-labelledby="ws-edit-2-title"><header><h2 id="ws-edit-2-title">装備を変更</h2><button type="button" class="dialog-close" data-workshop-cancel aria-label="閉じる">×</button></header><div class="workshop-dialog-body">
+            <div class="sub-heading">
+              <span>使用装備（各装備の ⓘ で詳細・ダイス確認）</span>
+              <span id="ws-cap-badge" class="badge"></span>
+            </div>
+            <div id="ws-active-equip" class="equip-picker"></div>
+            </div><p class="workshop-dialog-status" aria-live="polite"></p><footer><button type="button" class="btn btn-secondary" data-workshop-cancel>キャンセル</button><button type="button" class="btn btn-primary" data-workshop-apply>変更を反映</button></footer></dialog>
+<dialog id="ws-edit-3" class="workshop-dialog" aria-labelledby="ws-edit-3-title"><header><h2 id="ws-edit-3-title">カスタム・特殊設定</h2><button type="button" class="dialog-close" data-workshop-cancel aria-label="閉じる">×</button></header><div class="workshop-dialog-body">
+
+            <div class="sub-heading mt-md">
+              <span>装備カスタム（威力+1=1点 / 命中+1=2点 / 射程+1=1点 / 盾+1=2点）</span>
+              <span id="ws-custom-badge" class="badge"></span>
+            </div>
+            <div id="ws-custom-list" class="custom-list"></div>
+
+            <div class="special-opts mt-md" id="ws-special-opts"></div>
+            </div><p class="workshop-dialog-status" aria-live="polite"></p><footer><button type="button" class="btn btn-secondary" data-workshop-cancel>キャンセル</button><button type="button" class="btn btn-primary" data-workshop-apply>変更を反映</button></footer></dialog>
+<dialog id="ws-edit-pilot" class="workshop-dialog" aria-labelledby="ws-edit-pilot-title"><header><h2 id="ws-edit-pilot-title">パイロット・能力を変更</h2><button type="button" class="dialog-close" data-workshop-cancel aria-label="閉じる">×</button></header><div class="workshop-dialog-body">            <div class="form-row two-col">
               <label class="field">
                 <span>パイロット名</span>
                 <input type="text" id="ws-pilot-name" placeholder="例: アキ">
@@ -129,102 +227,8 @@
                 <div class="stepper-list" id="ws-b-steppers"></div>
               </div>
             </div>
-          </section>
-
-          <!-- 2. スキル -->
-          <section class="card sheet-skills">
-            <h2 class="card-heading">取得スキル</h2>
-            <div id="ws-selected-skills" class="sheet-skill-list"></div>
-            <details class="sheet-editor">
-              <summary>スキルを変更</summary>
-            <div class="two-col-stack">
-              <div>
-                <div class="sub-heading">
-                  <span>ファイタースキル</span>
-                  <span id="ws-f-skill-quota" class="badge"></span>
-                </div>
-                <input type="search" id="ws-f-skill-filter" class="mini-search" placeholder="ファイタースキル絞込...">
-                <div id="ws-f-skills" class="skill-picker"></div>
-              </div>
-              <div>
-                <div class="sub-heading">
-                  <span>ビルダースキル</span>
-                  <span id="ws-b-skill-quota" class="badge"></span>
-                </div>
-                <input type="search" id="ws-b-skill-filter" class="mini-search" placeholder="ビルダースキル絞込...">
-                <div id="ws-b-skills" class="skill-picker"></div>
-              </div>
-            </div>
-            </details>
-          </section>
-
-          <!-- 3. 所持キット・パック・ツール -->
-          <section class="card sheet-inventory">
-            <h2 class="card-heading">所持品</h2>
-            <div id="ws-owned-kits" class="chip-list"></div>
-            <div id="ws-owned-extras" class="sheet-owned-extras"></div>
-            <details class="sheet-editor">
-              <summary>キット・パック・ツールを追加</summary>
-            <div class="form-row">
-              <select id="ws-add-kit-select" style="flex:1; min-width:220px;"></select>
-              <button class="btn btn-primary" id="ws-add-kit-btn">＋ キット追加</button>
-              <button class="btn btn-secondary" id="ws-apply-all-parts-btn" title="選択中のキットで6部位を統一する">6部位一括適用</button>
-            </div>
-            <div class="two-col-stack mt-md">
-              <div>
-                <div class="sub-heading"><span>追加パック（初期購入可）</span></div>
-                <div id="ws-packs" class="check-grid"></div>
-              </div>
-              <div>
-                <div class="sub-heading"><span>恒久ツール</span></div>
-                <div id="ws-tools" class="check-grid"></div>
-              </div>
-            </div>
-            </details>
-          </section>
-
-          <!-- 4. 6部位構成 -->
-          <section class="card sheet-parts">
-            <h2 class="card-heading">機体構成 · 6部位</h2>
-            <div id="ws-parts-grid" class="ms-hangar-grid"></div>
-          </section>
-
-          <!-- 5. 使用装備・カスタム -->
-          <section class="card sheet-equipment">
-            <h2 class="card-heading">武装・機能</h2>
-            <div id="ws-equipped-summary"></div>
-            <details class="sheet-editor">
-              <summary>装備を変更</summary>
-            <div class="sub-heading">
-              <span>使用装備（各装備の ⓘ で詳細・ダイス確認）</span>
-              <span id="ws-cap-badge" class="badge"></span>
-            </div>
-            <div id="ws-active-equip" class="equip-picker"></div>
-            </details>
-            <details class="sheet-editor">
-              <summary>カスタム・特殊設定</summary>
-
-            <div class="sub-heading mt-md">
-              <span>装備カスタム（威力+1=1点 / 命中+1=2点 / 射程+1=1点 / 盾+1=2点）</span>
-              <span id="ws-custom-badge" class="badge"></span>
-            </div>
-            <div id="ws-custom-list" class="custom-list"></div>
-
-            <div class="special-opts mt-md" id="ws-special-opts"></div>
-            </details>
-          </section>
-        </div>
-
-        <!-- サイドバー：ライブ計算プレビュー -->
-        <aside class="workshop-sidebar">
-          <div class="card sticky-card">
-            <h2 class="card-heading">戦闘データ</h2>
-            <div id="ws-summary-panel"></div>
-          </div>
-        </aside>
-      </div>
-    </section>
-
+</div><p class="workshop-dialog-status" aria-live="polite"></p><footer><button type="button" class="btn btn-secondary" data-workshop-cancel>キャンセル</button><button type="button" class="btn btn-primary" data-workshop-apply>変更を反映</button></footer></dialog>
+<dialog id="ws-edit-parts" class="workshop-dialog" aria-labelledby="ws-edit-parts-title"><header><h2 id="ws-edit-parts-title">部位・強化を変更</h2><button type="button" class="dialog-close" data-workshop-cancel aria-label="閉じる">×</button></header><div class="workshop-dialog-body"><div id="ws-parts-grid" class="ms-hangar-grid"></div></div><p class="workshop-dialog-status" aria-live="polite"></p><footer><button type="button" class="btn btn-secondary" data-workshop-cancel>キャンセル</button><button type="button" class="btn btn-primary" data-workshop-apply>変更を反映</button></footer></dialog>
     <!-- TAB 4: ユドナリウムコマ出力 -->
     <section id="tab-udonarium" class="tab-panel">
       <div class="udon-grid">
@@ -292,7 +296,7 @@
   </main>
 
   <!-- Apple HIG Detail Sheet Modal (Kit / Equipment / Skill Cross-Reference) -->
-  <div id="detail-sheet-backdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <dialog id="detail-sheet-backdrop" class="sheet-backdrop detail-dialog" aria-labelledby="sheet-title">
     <div class="sheet-panel">
       <div class="sheet-header">
         <div class="sheet-header-left">
@@ -306,7 +310,7 @@
       </div>
       <div id="sheet-body" class="sheet-body"></div>
     </div>
-  </div>
+  </dialog>
 
   <footer class="site-footer">
     <p>ガンプラチームバトルTRPG α（内輪試遊・二次創作TRPG）／ 検索エンジン非掲載設定（noindex / robots.txt）</p>
@@ -314,6 +318,6 @@
 
   <script src="./rules_engine.js?v=74da1abc"></script>
   <script src="./udonarium.js?v=8f8667a8"></script>
-  <script src="./app.js?v=8fc28384"></script>
+  <script src="./app.js?v=6aa62c35"></script>
 </body>
 </html>

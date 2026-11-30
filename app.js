@@ -100,8 +100,9 @@
       if (e.target === backdrop) closeSheet();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !backdrop.classList.contains('hidden')) closeSheet();
+      if (e.key === 'Escape' && backdrop.open) { e.preventDefault(); closeSheet(); }
     });
+    backdrop.addEventListener('cancel', (e) => { e.preventDefault(); closeSheet(); });
     $('#sheet-body').addEventListener('click', (e) => {
       const eqBtn = e.target.closest('[data-inspect-equip]');
       if (eqBtn) { openEquipSheet(eqBtn.dataset.inspectEquip); return; }
@@ -118,12 +119,12 @@
 
   function closeSheet() {
     state.sheetStack = [];
-    $('#detail-sheet-backdrop').classList.add('hidden');
+    $('#detail-sheet-backdrop').close();
   }
 
   function pushSheet(entry) {
     state.sheetStack.push(entry);
-    $('#detail-sheet-backdrop').classList.remove('hidden');
+    if (!$('#detail-sheet-backdrop').open) $('#detail-sheet-backdrop').showModal();
     renderSheetTop();
   }
 
@@ -282,7 +283,7 @@
               '<span class="badge badge-mono">装甲 物' + t.physical + ' / ビ' + t.beam + '</span>' +
               '<span class="badge badge-mono">合計容量 ' + t.capacity + '</span>' +
             '</div>' +
-            '<button class="btn btn-primary btn-sm" type="button" data-sheet-open-kit="' + esc(k.id) + '">🔧 このキットで製作机を開く</button>' +
+            (document.querySelector('.workshop-dialog[open]') ? '' : '<button class="btn btn-primary btn-sm" type="button" data-sheet-open-kit="' + esc(k.id) + '">🔧 このキットで製作机を開く</button>') +
           '</div>' +
         '</div>' +
         '<div class="sheet-section">' +
@@ -698,6 +699,7 @@
   }
 
   function setupWorkshop() {
+    setupWorkshopDialogs();
     const exSel = $('#ws-example-select');
     exSel.innerHTML = state.data.examples
       .map((ex, idx) => '<option value="' + idx + '">' + esc(ex.pilot.name) + ' — ' + esc(ex.build.name) + '</option>')
@@ -830,6 +832,51 @@
     updateWorkshopSummary();
   }
 
+  function setupWorkshopDialogs() {
+    // Edit a draft in place so existing handlers and imported party references
+    // remain intact; cancel restores the complete original row.
+    let active = null;
+    let original = null;
+    function finish(apply) {
+      if (!active) return;
+      const dialog = active;
+      if (!apply) {
+        Object.keys(state.wsRow).forEach((key) => delete state.wsRow[key]);
+        Object.assign(state.wsRow, original);
+      }
+      active = null;
+      original = null;
+      dialog.close();
+      renderWorkshop();
+    }
+    document.querySelectorAll('[data-workshop-dialog]').forEach((button) => {
+      button.addEventListener('click', () => {
+        active = document.getElementById(button.dataset.workshopDialog);
+        original = deepCopy(state.wsRow);
+        active.showModal();
+        updateWorkshopSummary();
+      });
+    });
+    document.querySelectorAll('.workshop-dialog').forEach((dialog) => {
+      dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(false); });
+      dialog.querySelectorAll('[data-workshop-cancel]').forEach((button) => button.addEventListener('click', () => finish(false)));
+      dialog.querySelector('[data-workshop-apply]').addEventListener('click', () => finish(true));
+    });
+  }
+
+  function renderSheetOverview() {
+    const row = state.wsRow;
+    $('#ws-pilot-overview').innerHTML = '<div class="sheet-field-label">パイロット</div><strong>' + esc(row.pilot.name || '未設定') + '</strong>' +
+      '<div class="sheet-field-label">機体名</div><strong>' + esc(row.build.name || '未設定') + '</strong>' +
+      '<div class="sheet-attributes">' + [['ファイター', ['反応', '技量', '戦術'], row.pilot.fighter], ['ビルダー', ['工作', '塗装', '発想'], row.pilot.builder]]
+        .map(([side, labels, values]) => '<div><div class="sheet-field-label">' + side + ' Lv' + values.reduce((a, b) => a + b, 0) + '</div>' + labels.map((label, i) => '<div class="sheet-attribute"><span>' + label + '</span><strong>' + values[i] + '</strong></div>').join('') + '</div>').join('') + '</div>';
+    $('#ws-parts-overview').innerHTML = state.data.constants.slots.map((slot) => {
+      const kit = state.data.kits[row.build.parts[slot]];
+      const upgrades = Object.values(row.build.part_upgrades[slot] || {}).reduce((a, b) => a + b, 0);
+      return '<div><span class="sheet-field-label">' + esc(state.data.constants.slot_names[slot]) + '</span><strong>' + esc(kit ? kit.name : row.build.parts[slot]) + (upgrades ? ' ＋' + upgrades : '') + '</strong></div>';
+    }).join('');
+  }
+
   function renderSteppers() {
     const p = state.wsRow.pilot;
     const fNames = ['反応', '技量', '戦術'];
@@ -912,7 +959,8 @@
       ([...(row.pilot.tools || []).map((id) => state.data.constants.tools[id]?.name || id),
         ...Object.entries((row.build.extra_items || []).reduce((all, id) => { all[id] = (all[id] || 0) + 1; return all; }, {})).map(([id, n]) => (state.data.equipment[id]?.name || id) + (n > 1 ? ' ×' + n : ''))]
         .map((name) => '<span class="badge">' + esc(name) + '</span>').join(' ') || '<span class="muted">なし</span>');
-    const kitsEl = $('#ws-owned-kits');
+    $('#ws-owned-kits').innerHTML = row.build.owned_kits.map((id) => '<span class="chip">' + esc(state.data.kits[id]?.name || id) + '</span>').join('') || '<span class="muted">キットなし</span>';
+    const kitsEl = $('#ws-edit-owned-kits');
     kitsEl.innerHTML = row.build.owned_kits.map((kid, idx) => {
       const k = state.data.kits[kid];
       return '<span class="chip"><span style="cursor:pointer" data-inspect-kit="' + esc(kid) + '">' + esc(k ? k.name : kid) + '（' + (k ? k.price.toLocaleString() + '円' : '') + '）</span>' +
@@ -1201,6 +1249,7 @@
   }
 
   function updateWorkshopSummary() {
+    renderSheetOverview();
     const banner = $('#ws-status-banner');
     const panel = $('#ws-summary-panel');
     try {
@@ -1281,6 +1330,10 @@
       panel.innerHTML = '<p class="muted">上のルールエラーを解消すると最終スペックが表示されます。</p>';
       $('#ws-equipped-summary').innerHTML = '<p class="muted">' + (state.wsRow.build.active || []).map((id) => esc(state.data.equipment[id]?.name || id)).join(' / ') + '</p><p class="muted">ルールエラーを解消すると命中・被害が表示されます。</p>';
     }
+    document.querySelectorAll('.workshop-dialog-status').forEach((el) => {
+      el.textContent = banner.textContent;
+      el.className = 'workshop-dialog-status ' + (banner.className.includes('err') ? 'err' : 'ok');
+    });
   }
 
   /* ==================== TAB 4: UDONARIUM EXPORTER ==================== */

@@ -961,3 +961,32 @@ body {
   .character-sheet { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pilot" "stats" "skills" "parts" "equipment" "inventory"; }
   .character-sheet .card { padding: 12px; }
 }
+
+/* Native modal editors leave the character sheet compact and stable. */
+.sheet-edit-button { display: block; width: 100%; margin-top: 12px; padding: 9px 0 0; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--blue); text-align: left; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.sheet-edit-button:hover { text-decoration: underline; }
+.sheet-attributes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 10px; }
+.sheet-attribute { display: flex; justify-content: space-between; padding: 3px 0; font-size: .86rem; border-bottom: 1px solid var(--hairline); }
+.sheet-attribute strong { font-family: var(--mono); }
+.sheet-part-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sheet-part-list > div { padding: 5px 8px; border-bottom: 1px solid var(--border); min-width: 0; }
+.sheet-part-list span, .sheet-part-list strong { display: block; overflow-wrap: anywhere; }
+.sheet-part-list strong { font-size: .82rem; }
+.workshop-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-sheet); color: var(--ink); background: var(--surface); }
+.workshop-dialog::backdrop { background: rgba(0,0,0,.4); backdrop-filter: blur(3px); }
+.workshop-dialog header, .workshop-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: var(--surface); position: sticky; z-index: 1; }
+.workshop-dialog header { top: 0; border-bottom: 1px solid var(--border); }
+.workshop-dialog header h2 { margin: 0; font-size: 1.05rem; }
+.workshop-dialog footer { bottom: 0; justify-content: flex-end; border-top: 1px solid var(--border); }
+.dialog-close { border: 0; background: var(--surface-secondary); font-size: 1.5rem; cursor: pointer; width: 32px; height: 32px; border-radius: 50%; }
+.workshop-dialog-body { padding: 16px 20px; }
+.workshop-dialog .skill-picker { max-height: 45vh; }
+.workshop-dialog #ws-parts-grid { grid-template-columns: 1fr 1fr; grid-template-areas: "head body" "right_arm left_arm" "legs backpack"; }
+.workshop-dialog .part-box select { min-width: 0; }
+.workshop-dialog-status { padding: 8px 20px; margin: 0; font-size: .78rem; }
+.workshop-dialog-status.err { color: var(--red-ink); background: var(--red-soft); }
+.workshop-dialog-status.ok { color: var(--green-ink); background: var(--green-soft); }
+@media(max-width: 640px) { .workshop-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); } .workshop-dialog .two-col-stack, .workshop-dialog .attrs-grid { grid-template-columns: 1fr; } }
+
+.detail-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; }
+.detail-dialog:not([open]) { display: none; }
