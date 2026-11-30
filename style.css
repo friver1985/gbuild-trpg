@@ -1028,3 +1028,21 @@ body {
 .sheet-kit-equipment td:nth-child(2) { font-weight: 600; word-break: normal; overflow-wrap: break-word; }
 .sheet-weapons th:first-child { min-width: 160px; width: 32%; }
 @media (max-width: 640px) { .detail-dialog { padding: 8px; } .detail-dialog .sheet-panel { border-radius: 12px; } .sheet-kit-equipment .equipment-name-col { width: 210px; } }
+
+/* Read the session sequence before the detailed procedures. */
+.markdown-body .session-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; list-style: none; padding: 0; margin: 12px 0 0; }
+.session-flow > li { position: relative; min-width: 0; margin: 0; padding: 14px 12px; border: 1px solid var(--border); border-top: 3px solid var(--blue); border-radius: 10px; background: var(--surface); }
+.session-phase-number { display: block; font-family: var(--mono); font-weight: 700; color: var(--blue); font-size: .85rem; }
+.markdown-body .session-flow h3 { font-size: .87rem; margin: 8px 0; line-height: 1.5; border: 0; }
+.session-flow strong { display: block; font-size: .79rem; }
+.markdown-body .session-flow p { font-size: .8rem; margin: 9px 0; line-height: 1.7; }
+.session-flow small { display: block; padding-top: 8px; border-top: 1px solid var(--hairline); color: var(--ink-secondary); font-size: .73rem; }
+.session-flow > li:not(:last-child)::after { content: '→'; position: absolute; right: -17px; top: 18px; color: var(--blue); font-weight: 700; }
+@media (max-width: 1100px) {
+  .markdown-body .session-flow { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .session-flow > li { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 8px; padding: 12px; }
+  .session-phase-number { grid-column: 1; grid-row: 1 / span 4; }
+  .markdown-body .session-flow h3 { margin: 0 0 4px; }
+  .session-flow strong, .session-flow p, .session-flow small { grid-column: 2; }
+  .session-flow > li:not(:last-child)::after { content: '↓'; top: auto; right: auto; bottom: -20px; left: 24px; }
+}
