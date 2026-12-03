@@ -1046,3 +1046,13 @@ body {
   .session-flow strong, .session-flow p, .session-flow small { grid-column: 2; }
   .session-flow > li:not(:last-child)::after { content: '↓'; top: auto; right: auto; bottom: -20px; left: 24px; }
 }
+
+/* Keep short card names readable beside the longer effect descriptions. */
+.markdown-body .trump-card-table { min-width: 660px; }
+.markdown-body .trump-card-table th:first-child,
+.markdown-body .trump-card-table td:first-child { width: 6em; min-width: 6em; white-space: nowrap; }
+.markdown-body .trump-card-table th:nth-child(2),
+.markdown-body .trump-card-table td:nth-child(2) { width: 15em; min-width: 12em; }
+.markdown-body .trump-card-table th:nth-child(3),
+.markdown-body .trump-card-table td:nth-child(3) { width: 2.5em; white-space: nowrap; text-align: center !important; }
+.markdown-body .trump-card-table td { vertical-align: top; }
